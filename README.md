@@ -1,6 +1,6 @@
 # Procesador de Metrados — Python + FastAPI + Streamlit
 
-Una herramienta para la oficina técnica de una obra: recibe los **metrados** que entregan las especialidades (en Excel y PDF), los limpia, los revisa, los suma, calcula el **presupuesto** y muestra qué cambió respecto a la entrega anterior. El resultado sale como un Excel con formato y gráficos, listo para revisar.
+Una herramienta para la oficina técnica de una obra: recibe los **metrados** que entregan las especialidades (en Excel y PDF) o que se **registran a mano** en la misma página, los limpia, los revisa, los suma, calcula el **presupuesto** y muestra qué cambió respecto a la entrega anterior. El resultado sale como un Excel con formato y gráficos, listo para revisar.
 
 > **Demo:** (se agrega al publicar en Render)
 >
@@ -35,6 +35,7 @@ Eso toma **~2 horas por entrega** y es fácil equivocarse al copiar o dejar un c
 | **Consolidación** | Suma las partidas repetidas entre archivos y deja una sola lista. |
 | **Presupuesto** | Cruza cada partida con la lista de precios y calcula el costo directo (cantidad × precio unitario). |
 | **Comparación entre versiones** | Marca cada partida como nueva, eliminada, aumentó, disminuyó o sin cambio, con la diferencia de cantidad y de costo. |
+| **Registro manual** | Pestaña *Registrar metrado*: se elige la partida de un catálogo y se anotan elemento, N° de veces y medidas; el programa calcula el parcial según la unidad (m → largo, m² → largo × ancho, m³ → largo × ancho × alto, otras → cantidad). El trabajo se guarda como borrador, se procesa con el mismo motor (solo o junto con Excel/PDF) y se exporta a un Excel en el mismo formato que el programa lee. |
 | **Historial** | Cada proceso queda guardado; se puede volver a abrir, descargar o comparar. |
 | **Excel de salida** | Libro con 5 hojas, formato y gráficos (ver abajo). |
 
@@ -44,6 +45,7 @@ Eso toma **~2 horas por entrega** y es fácil equivocarse al copiar o dejar un c
 |---|---|---|
 | Juntar los archivos de cada especialidad | Abrir uno por uno y copiar | Se suben todos juntos |
 | Leer PDF | Transcribir las tablas | Se leen las tablas del PDF |
+| Metrar a mano (veces × largo × ancho × alto) | Calculadora y fórmulas en una hoja suelta | Se anotan las medidas y el parcial sale solo; las medidas que no corresponden a la unidad se rechazan |
 | Unificar unidades y números | Corregir celda por celda | Se corrigen y se anota cada cambio |
 | Revisar errores | Depende de la atención de quien revisa | Cada problema sale en la hoja *Observaciones* con su archivo y fila |
 | Sumar partidas repetidas | Fórmulas y filtros | Consolidación automática |
@@ -61,6 +63,8 @@ Eso toma **~2 horas por entrega** y es fácil equivocarse al copiar o dejar un c
 ![Comparación entre versiones](docs/capturas/comparacion.png)
 
 ![Historial de versiones](docs/capturas/historial.png)
+
+![Registro manual de metrados](docs/capturas/registro.png)
 
 ### El Excel que se descarga
 
@@ -81,8 +85,8 @@ Eso toma **~2 horas por entrega** y es fácil equivocarse al copiar o dejar un c
 
 ```
 ┌──────────── web/ (Streamlit) ────────────┐
-│  Subir archivos, ver resultado,          │
-│  historial y comparación                 │
+│  Subir archivos, registrar metrado,      │
+│  ver resultado, historial y comparación  │
 └────────────────────┬─────────────────────┘
                      │ HTTP (httpx)
 ┌────────────────────▼─────────────────────┐        ┌────────── cli.py ──────────┐
@@ -95,14 +99,15 @@ Eso toma **~2 horas por entrega** y es fácil equivocarse al copiar o dejar un c
 │  procesador/  (motor en Python puro, sin web)                      │
 │  lectura_excel · lectura_pdf · lectura_tabla · limpieza            │
 │  consolidacion · presupuesto · comparacion · salida_excel · pipeline│
+│  registro · exportar_registro                                      │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
 - **Un solo motor.** La web y el comando de terminal usan el mismo código de `procesador/`, así que dan los mismos resultados.
 - **El motor no sabe de web ni de bases de datos.** Recibe los archivos como bytes y devuelve un resultado; por eso es fácil de probar.
 - **La web solo habla con la API** por HTTP.
-- **Rutas de la API:** `GET /salud`, `POST /procesar`, `POST /procesar-ejemplo`, `GET /versiones`, `GET /versiones/{id}`, `GET /versiones/{id}/excel`, `GET /comparar`. La documentación interactiva queda en `/docs`.
-- **Límites:** 5 MB por archivo, 10 archivos por proceso, solo `.xlsx` y `.pdf`, y como máximo 50 versiones de visitantes guardadas.
+- **Rutas de la API:** `GET /salud`, `POST /procesar`, `POST /procesar-ejemplo`, `GET /versiones`, `GET /versiones/{id}`, `GET /versiones/{id}/excel`, `GET /comparar`; y para el registro manual: `GET /catalogo`, `GET|POST /borradores`, `GET|DELETE /borradores/{id}`, `POST /borradores/{id}/filas`, `PUT|DELETE /borradores/{id}/filas/{fila_id}`, `GET /borradores/{id}/excel`, `POST /borradores/{id}/procesar`. La documentación interactiva queda en `/docs`.
+- **Límites:** 5 MB por archivo, 10 archivos por proceso, solo `.xlsx` y `.pdf`, y como máximo 50 versiones de visitantes guardadas. En el registro manual: 200 filas por borrador, 30 borradores de visitantes y elemento de hasta 200 caracteres; el borrador de ejemplo es de solo lectura.
 
 ## Stack
 
@@ -195,7 +200,8 @@ Después, copia la URL de la web en la línea **Demo** de este README. No subas 
 - **Solo costo directo:** no calcula gastos generales, utilidad ni IGV.
 - **Render gratuito "se duerme":** la primera visita tras un rato sin uso tarda 30–60 segundos.
 - **Tamaño de las hojas:** se leen hasta 5,000 filas y 50 columnas por hoja, y hasta 50 páginas por PDF; lo que sobra se avisa en las observaciones.
-- **Historial limitado:** las versiones de visitantes se podan a 50 como máximo.
+- **Historial limitado:** las versiones de visitantes se podan a 50 como máximo, y los borradores de visitantes a 30.
+- **Registro manual con catálogo fijo:** solo se pueden registrar partidas de la lista de precios de ejemplo, con la regla veces × largo × ancho × alto (sin fórmulas libres).
 - **No reemplaza la revisión del ingeniero:** señala problemas y cambios, pero la decisión es de la persona.
 
 ## Datos ficticios
