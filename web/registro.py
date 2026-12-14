@@ -9,7 +9,10 @@ import pandas as pd
 import streamlit as st
 
 MEDIDAS_POR_UNIDAD = {"m": ("largo",), "m²": ("largo", "ancho"), "m³": ("largo", "ancho", "alto")}
-ALIAS_UNIDAD = {"m2": "m²", "m3": "m³", "ml": "m"}
+ALIAS_UNIDAD = {  # misma tabla que `_UNIDADES` de procesador/limpieza.py (solo longitud/área/volumen)
+    "m": "m", "ml": "m", "mt": "m", "mts": "m",
+    "m2": "m²", "m²": "m²", "mt2": "m²", "mts2": "m²",
+    "m3": "m³", "m³": "m³", "mt3": "m³", "mts3": "m³"}
 ETIQUETA_MEDIDA = {"largo": "Largo (m)", "ancho": "Ancho (m)", "alto": "Alto (m)",
                    "cantidad": "Cantidad"}
 REGLA = "m → largo; m² → largo × ancho; m³ → largo × ancho × alto; otras unidades → cantidad."
@@ -18,9 +21,8 @@ MEDIDAS = ("largo", "ancho", "alto", "cantidad")
 
 def medidas_de(unidad: str) -> tuple[str, ...]:
     """Misma regla que `medidas_requeridas` del motor, replicada para la web."""
-    u = (unidad or "").strip().lower()
-    u = ALIAS_UNIDAD.get(u, u)
-    return MEDIDAS_POR_UNIDAD.get(u, ("cantidad",))
+    u = (unidad or "").strip().lower().replace(".", "").replace(" ", "")
+    return MEDIDAS_POR_UNIDAD.get(ALIAS_UNIDAD.get(u, ""), ("cantidad",))
 
 
 def _api_catalogo(h) -> list[dict]:
@@ -58,6 +60,10 @@ def _campos_medidas(unidad: str, valores: dict | None = None) -> dict:
 def _tabla(filas: list[dict]) -> pd.DataFrame:
     df = pd.DataFrame(filas, columns=["codigo", "descripcion", "unidad", "elemento", "veces",
                                       "largo", "ancho", "alto", "cantidad", "parcial"])
+    for c in ("veces", "largo", "ancho", "alto", "cantidad", "parcial"):
+        df[c] = df[c].map(lambda v: "" if v is None or pd.isna(v) else f"{v:,.2f}")
+    df["descripcion"] = df["descripcion"].fillna("(partida fuera del catálogo)")
+    df["unidad"] = df["unidad"].fillna("")
     return df.rename(columns={
         "codigo": "Código", "descripcion": "Descripción", "unidad": "Unidad",
         "elemento": "Elemento", "veces": "Veces", "largo": "Largo", "ancho": "Ancho",
@@ -77,22 +83,26 @@ def _subtotales(filas: list[dict]) -> pd.DataFrame:
 def _formulario_nueva(h, borrador_id: int, catalogo: list[dict]) -> None:
     st.subheader("Agregar una fila")
     st.caption(REGLA)
-    especialidades = sorted({p["especialidad"] for p in catalogo})
+    orden = ["Estructuras", "Arquitectura", "Instalaciones"]
+    existentes = {p["especialidad"] for p in catalogo}
+    especialidades = [e for e in orden if e in existentes] + sorted(existentes - set(orden))
+    n = st.session_state.get("form_n", 0)
     esp = st.selectbox("Especialidad", especialidades, key="nueva_esp")
     partidas = {p["codigo"]: p for p in catalogo if p["especialidad"] == esp}
-    codigo = st.selectbox("Partida", list(partidas), key=f"nueva_partida_{esp}",
+    codigo = st.selectbox("Partida", list(partidas), key=f"nueva_partida_{esp}_{n}",
                           format_func=lambda c: f"{c} – {partidas[c]['descripcion']} "
                                                 f"({partidas[c]['unidad']})")
     unidad = partidas[codigo]["unidad"]
-    with st.form("form_nueva", clear_on_submit=True):
+    with st.form(f"form_nueva_{n}"):
         elemento = st.text_input("Elemento", placeholder="Ej.: Zapata Z-1")
         veces = st.number_input("Veces", min_value=0.0, value=1.0, step=1.0)
-        medidas = _campos_medidas(unidad)
+        medidas = _campos_medidas(unidad, {"id": f"nuevo{n}"})
         enviar = st.form_submit_button("Agregar fila", type="primary")
     if enviar:
         try:
             h._llamar("POST", f"/borradores/{borrador_id}/filas",
                       json=_entrada(codigo, elemento.strip(), veces, medidas))
+            st.session_state["form_n"] = n + 1
             st.session_state["aviso_registro"] = "Fila agregada."
             st.rerun()
         except h.ErrorApi as e:
@@ -107,15 +117,18 @@ def _formulario_edicion(h, borrador_id: int, filas: list[dict], catalogo: list[d
         format_func=lambda i: f"{i} – {por_id[i]['codigo']} – {por_id[i]['elemento']}")
     f = por_id[fila_id]
     unidad = f["unidad"] or ""
-    with st.form(f"form_edicion_{fila_id}"):
-        codigos = [p["codigo"] for p in catalogo]
-        etiquetas = {p["codigo"]: f"{p['codigo']} – {p['descripcion']} ({p['unidad']})"
-                     for p in catalogo}
-        st.text_input("Partida", value=etiquetas.get(f["codigo"], f["codigo"]), disabled=True)
-        elemento = st.text_input("Elemento", value=f["elemento"])
-        veces = st.number_input("Veces", min_value=0.0, value=float(f["veces"]), step=1.0)
-        medidas = _campos_medidas(unidad, {**f})
-        guardar = st.form_submit_button("Guardar cambios", type="primary")
+    if f["unidad"] is None:
+        st.warning("Esta partida ya no está en el catálogo; solo puede borrarla.")
+    guardar = False
+    if f["unidad"] is not None:
+        with st.form(f"form_edicion_{fila_id}"):
+            etiquetas = {p["codigo"]: f"{p['codigo']} – {p['descripcion']} ({p['unidad']})"
+                         for p in catalogo}
+            st.text_input("Partida", value=etiquetas.get(f["codigo"], f["codigo"]), disabled=True)
+            elemento = st.text_input("Elemento", value=f["elemento"])
+            veces = st.number_input("Veces", min_value=0.0, value=float(f["veces"]), step=1.0)
+            medidas = _campos_medidas(unidad, {**f})
+            guardar = st.form_submit_button("Guardar cambios", type="primary")
     if guardar:
         try:
             h._llamar("PUT", f"/borradores/{borrador_id}/filas/{fila_id}",
