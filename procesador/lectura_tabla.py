@@ -39,12 +39,13 @@ def especialidad_desde_nombre(nombre_archivo: str) -> str:
 
 def encontrar_encabezado(
     filas: list[list[object]],
-    roles: dict[str, set[str]],
+    roles: dict[str, set[str] | Callable[[str], bool]],
     limite: int = LIMITE_ENCABEZADO,
     valido: Callable[[dict[str, list[int]]], bool] | None = None,
 ) -> tuple[int, dict[str, list[int]]] | None:
     """Busca en las primeras `limite` filas la primera que cubra todos los roles.
 
+    Cada rol es un conjunto de claves exactas o un predicado sobre la clave.
     Devuelve (índice 0-based de la fila, {rol: [columnas]}) o None. Si se da
     `valido`, decide si el mapa de columnas basta (en lugar de exigir todos los roles).
     """
@@ -53,7 +54,7 @@ def encontrar_encabezado(
         for j, celda in enumerate(fila):
             k = clave(celda)
             for rol, claves in roles.items():
-                if k in claves:
+                if (claves(k) if callable(claves) else k in claves):
                     mapa[rol].append(j)
         ok = valido(mapa) if valido else all(mapa.values())
         if ok:
