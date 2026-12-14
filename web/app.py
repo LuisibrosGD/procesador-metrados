@@ -8,6 +8,7 @@ import os
 import re
 import time
 from datetime import datetime
+from types import SimpleNamespace
 
 import altair as alt
 import httpx
@@ -369,9 +370,12 @@ def main() -> None:
             st.error(str(e))
             st.stop()
 
-    pagina = st.sidebar.radio("Menú", ["Procesar", "Historial"])
+    pagina = st.sidebar.radio("Menú", ["Procesar", "Registrar metrado", "Historial"])
     if pagina == "Procesar":
         pagina_procesar()
+    elif pagina == "Registrar metrado":
+        from registro import pagina_registro  # `web/` está en sys.path al ejecutar el script
+        pagina_registro(SimpleNamespace(**globals()))
     else:
         pagina_historial()
 
