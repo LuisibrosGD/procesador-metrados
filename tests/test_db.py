@@ -102,3 +102,12 @@ def test_normalizar_url():
     assert normalizar_url("postgresql://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
     assert normalizar_url("postgresql+psycopg://u@h/db") == "postgresql+psycopg://u@h/db"
     assert normalizar_url("sqlite:///x.db") == "sqlite:///x.db"
+
+
+def test_fecha_utc_se_guarda_y_carga_en_lima():
+    from api.db import ZONA
+    r = _resultado()
+    with _sesion()() as s:
+        cargado = cargar_resultado(s, guardar_resultado(s, r))
+    assert cargado.fecha == r.fecha
+    assert cargado.fecha.tzinfo == ZONA

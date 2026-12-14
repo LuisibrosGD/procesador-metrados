@@ -57,3 +57,12 @@ def test_cli_comparar_con_sin_hoja_presupuesto(tmp_path, capsys):
 def test_cli_precios_inexistente(tmp_path, capsys):
     assert main([_rev("A"), "--precios", str(tmp_path / "falta.xlsx")]) == 2
     assert "--precios" in capsys.readouterr().err
+
+
+def test_cli_error_al_escribir(tmp_path, capsys, monkeypatch):
+    def falla(self, datos):
+        raise PermissionError("bloqueado")
+    monkeypatch.setattr("pathlib.Path.write_bytes", falla)
+    # la lectura usa read_bytes; solo se simula la escritura
+    assert main([_rev("A"), "--salida", str(tmp_path / "s.xlsx")]) == 2
+    assert "No se pudo escribir" in capsys.readouterr().err

@@ -102,7 +102,7 @@ def sesion(motor: Engine) -> sessionmaker[Session]:
 def guardar_resultado(s: Session, r: Resultado, es_ejemplo: bool = False,
                       comparado_con: int | None = None) -> int:
     version = VersionDB(
-        nombre=r.nombre, fecha=r.fecha, archivos=json.dumps(r.archivos, ensure_ascii=False),
+        nombre=r.nombre, fecha=_con_zona(r.fecha), archivos=json.dumps(r.archivos, ensure_ascii=False),
         costo_total=r.costo_total, n_partidas=r.n_partidas,
         es_ejemplo=es_ejemplo, comparado_con=comparado_con,
         partidas=[PartidaDB(**vars(p)) for p in r.partidas],
@@ -124,7 +124,7 @@ def listar_versiones(s: Session) -> list[dict]:
 
 def _con_zona(fecha: datetime) -> datetime:
     # SQLite no guarda la zona horaria
-    return fecha if fecha.tzinfo else fecha.replace(tzinfo=ZONA)
+    return fecha.astimezone(ZONA) if fecha.tzinfo else fecha.replace(tzinfo=ZONA)
 
 
 def _partidas(v: VersionDB) -> list[PartidaPresupuesto]:

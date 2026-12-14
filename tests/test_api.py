@@ -129,3 +129,69 @@ def test_sin_hojas_reconocibles(cliente):
     cuerpo = r.json()
     assert cuerpo["n_partidas"] == 0 and cuerpo["observaciones"]
     assert cliente.get(f"/versiones/{cuerpo['id']}/excel").status_code == 200
+
+
+def test_nombre_con_caracteres_de_control(cliente):
+    r = cliente.post("/procesar", data={"nombre": "a\x07b\x00c"},
+                     files=[("archivos", ("vacio.xlsx", _xlsx_vacio(), XLSX))])
+    assert r.status_code == 200
+    assert r.json()["nombre"] == "abc"
+    assert cliente.get(f"/versiones/{r.json()['id']}/excel").status_code == 200
+
+
+def test_nombre_largo_se_recorta_y_solo_control_es_vacio(cliente):
+    r = cliente.post("/procesar", data={"nombre": "x" * 500},
+                     files=[("archivos", ("vacio.xlsx", _xlsx_vacio(), XLSX))])
+    assert len(r.json()["nombre"]) == 120
+    r = cliente.post("/procesar", data={"nombre": "\x00\x07"},
+                     files=[("archivos", ("vacio.xlsx", _xlsx_vacio(), XLSX))])
+    assert r.status_code == 400
+
+
+def test_nombre_de_archivo_con_control(cliente):
+    r = cliente.post("/procesar", data={"nombre": "x"},
+                     files=[("archivos", ("va\x07cio.xlsx", _xlsx_vacio(), XLSX))])
+    assert r.status_code == 200
+    assert "\x07" not in "".join(r.json()["archivos"])
+
+
+def test_error_interno_responde_json(monkeypatch):
+    app = crear_app("sqlite://")
+
+    @app.get("/boom")
+    def boom():
+        raise RuntimeError("fallo")
+
+    with TestClient(app, raise_server_exceptions=False) as c:
+        r = c.get("/boom")
+    assert r.status_code == 500
+    assert r.json() == {"detalle": "Error interno al procesar la solicitud"}
+
+
+def test_limite_de_bytes_se_lee_acotado(cliente, monkeypatch):
+    monkeypatch.setattr("api.main.MAX_BYTES", 100)
+    r = cliente.post("/procesar", data={"nombre": "x"},
+                     files=[("archivos", ("a.xlsx", _xlsx_vacio(), XLSX))])
+    assert r.status_code == 413
+    r = cliente.post("/procesar", data={"nombre": "x"},
+                     files=[("archivos", ("a.xlsx", b"x" * 10, XLSX))],
+                     )
+    assert r.status_code == 200  # 10 bytes caben; el contenido inválido se reporta como observación
+    r = cliente.post("/procesar", data={"nombre": "x"},
+                     files=[("archivos", ("a.xlsx", b"x" * 10, XLSX)),
+                            ("precios", ("p.xlsx", _xlsx_vacio(), XLSX))])
+    assert r.status_code == 413
+
+
+def test_errores_de_multipart_en_espanol(monkeypatch):
+    from starlette.exceptions import HTTPException as HTTPStarlette
+    app = crear_app("sqlite://")
+
+    @app.get("/multipart")
+    def falso():
+        raise HTTPStarlette(400, "Part exceeded maximum size of 1024KB.")
+
+    with TestClient(app) as c:
+        r = c.get("/multipart")
+    assert r.status_code == 400
+    assert r.json()["detalle"] == "Archivo o formulario demasiado grande"

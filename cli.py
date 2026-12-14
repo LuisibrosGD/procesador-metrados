@@ -73,13 +73,19 @@ def main(argv: list[str] | None = None) -> int:
                           f"con la hoja 'Presupuesto'.")
         anterior = (ruta_anterior.name, partidas)
 
-    archivos = [ArchivoEntrada(r.name, r.read_bytes()) for r in rutas]
+    try:
+        archivos = [ArchivoEntrada(r.name, r.read_bytes()) for r in rutas]
+    except OSError as exc:
+        return _error(f"No se pudo leer '{exc.filename or carpeta}': {exc.strerror or exc}.")
     nombre = args.nombre or carpeta.resolve().name
     resultado = procesar(archivos, precios, nombre, anterior=anterior)
 
     salida = Path(args.salida) if args.salida else Path("salida") / nombre_archivo_salida(resultado)
-    salida.parent.mkdir(parents=True, exist_ok=True)
-    salida.write_bytes(escribir_excel(resultado))
+    try:
+        salida.parent.mkdir(parents=True, exist_ok=True)
+        salida.write_bytes(escribir_excel(resultado))
+    except OSError:
+        return _error(f"No se pudo escribir '{salida}'. ¿Está abierto en Excel?")
 
     print(f"Archivos leídos ({len(archivos)}): {', '.join(a.nombre for a in archivos)}")
     print(f"Partidas: {resultado.n_partidas}")

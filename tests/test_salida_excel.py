@@ -107,3 +107,12 @@ def test_colores_observaciones_y_diferencia():
     col = [c.value for c in comp[1]].index("Diferencia (S/)") + 1
     assert comp.cell(row=2, column=col).font.color.rgb.endswith("C00000")
     assert comp.cell(row=3, column=col).font.color.rgb.endswith("2E7D32")
+
+
+def test_texto_con_igual_no_es_formula():
+    r = Resultado('=HYPERLINK("http://x","y")', datetime(2026, 12, 1), ["a.xlsx"],
+                  _partidas(), [])
+    wb = load_workbook(BytesIO(escribir_excel(r)))
+    celdas = [c for fila in wb["Resumen"].iter_rows() for c in fila
+              if isinstance(c.value, str) and c.value.startswith("=HYPERLINK")]
+    assert celdas and all(c.data_type == "s" for c in celdas)

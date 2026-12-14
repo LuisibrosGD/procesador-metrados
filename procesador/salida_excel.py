@@ -234,9 +234,19 @@ def escribir_excel(resultado: Resultado) -> bytes:
     _hoja_observaciones(wb.create_sheet("Observaciones"), resultado)
     if resultado.comparacion is not None:
         _hoja_comparacion(wb.create_sheet("Comparación"), resultado)
+    _textos_literales(wb)
     buf = BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def _textos_literales(wb: Workbook) -> None:
+    """Un texto que empieza con '=' se guarda como texto, no como fórmula."""
+    for ws in wb.worksheets:
+        for fila in ws.iter_rows():
+            for c in fila:
+                if isinstance(c.value, str) and c.value.startswith("="):
+                    c.data_type = "s"
 
 
 def leer_presupuesto_excel(contenido: bytes) -> list[PartidaPresupuesto]:

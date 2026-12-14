@@ -9,6 +9,7 @@ La documentación interactiva queda en `/docs`.
 """
 from __future__ import annotations
 
+import logging
 import os
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -27,6 +28,7 @@ from api.db import (VersionDB, cargar_resultado, crear_motor, guardar_resultado,
 from api.esquemas import comparacion_a_json, resultado_a_json
 from api.semilla import NOMBRE_A, sembrar
 from procesador.comparacion import comparar
+from procesador.limpieza import normalizar_texto
 from procesador.modelos import ArchivoEntrada, Resultado
 from procesador.pipeline import archivos_ejemplo, precios_ejemplo, procesar
 from procesador.salida_excel import escribir_excel, nombre_archivo_salida
@@ -44,8 +46,27 @@ DESCRIPCION = (
 )
 
 
+MAX_NOMBRE = 120
+registro = logging.getLogger("api")
+
+
+class ErrorEntrada(HTTPException):
+    """Error propio de la API, con mensaje ya en español."""
+
+
 def _error(codigo: int, detalle: str) -> HTTPException:
-    return HTTPException(status_code=codigo, detail=detalle)
+    return ErrorEntrada(status_code=codigo, detail=detalle)
+
+
+def _limpiar_nombre(nombre: str) -> str:
+    return normalizar_texto(nombre)[:MAX_NOMBRE].strip()
+
+
+def _leer_acotado(archivo: UploadFile, nombre: str) -> bytes:
+    contenido = archivo.file.read(MAX_BYTES + 1)
+    if len(contenido) > MAX_BYTES:
+        raise _error(413, f"El archivo {nombre} supera 5 MB")
+    return contenido
 
 
 def _sesion(request: Request) -> Iterator[Session]:
@@ -73,12 +94,10 @@ def _leer_subidas(archivos: list[UploadFile]) -> list[ArchivoEntrada]:
         raise _error(400, f"Se permiten como máximo {MAX_ARCHIVOS} archivos")
     entradas = []
     for archivo in archivos:
-        nombre = archivo.filename or ""
+        nombre = normalizar_texto(archivo.filename or "")
         if Path(nombre).suffix.lower() not in (".xlsx", ".pdf"):
             raise _error(400, f"El archivo {nombre} no es válido: solo se permiten .xlsx y .pdf")
-        contenido = archivo.file.read()
-        if len(contenido) > MAX_BYTES:
-            raise _error(413, f"El archivo {nombre} supera 5 MB")
+        contenido = _leer_acotado(archivo, nombre)
         entradas.append(ArchivoEntrada(nombre, contenido))
     return entradas
 
@@ -87,12 +106,10 @@ def _leer_precios(precios: UploadFile | None) -> ArchivoEntrada:
     """Sin lista de precios propia se usa la de ejemplo."""
     if precios is None or not precios.filename:
         return precios_ejemplo()
-    if Path(precios.filename).suffix.lower() != ".xlsx":
-        raise _error(400, f"La lista de precios {precios.filename} no es válida: solo .xlsx")
-    contenido = precios.file.read()
-    if len(contenido) > MAX_BYTES:
-        raise _error(413, f"El archivo {precios.filename} supera 5 MB")
-    return ArchivoEntrada(precios.filename, contenido)
+    nombre = normalizar_texto(precios.filename)
+    if Path(nombre).suffix.lower() != ".xlsx":
+        raise _error(400, f"La lista de precios {nombre} no es válida: solo .xlsx")
+    return ArchivoEntrada(nombre, _leer_acotado(precios, nombre))
 
 
 def _procesar_y_guardar(s: Session, archivos: list[ArchivoEntrada], precios: ArchivoEntrada,
@@ -122,7 +139,22 @@ def crear_app(database_url: str | None = None) -> FastAPI:
 
     @app.exception_handler(HTTPException)
     async def _http(_: Request, exc: HTTPException) -> JSONResponse:
-        return JSONResponse({"detalle": str(exc.detail)}, status_code=exc.status_code)
+        detalle = str(exc.detail)
+        if not isinstance(exc, ErrorEntrada):  # mensajes en inglés de Starlette
+            if exc.status_code == 413 or "Too many" in detalle or "exceeded" in detalle:
+                detalle = "Archivo o formulario demasiado grande"
+            elif exc.status_code == 404:
+                detalle = "Recurso no encontrado"
+            elif exc.status_code == 405:
+                detalle = "Método no permitido"
+            elif exc.status_code == 400:
+                detalle = "Formulario inválido"
+        return JSONResponse({"detalle": detalle}, status_code=exc.status_code)
+
+    @app.exception_handler(Exception)
+    async def _interno(_: Request, exc: Exception) -> JSONResponse:
+        registro.error("Error no controlado", exc_info=exc)
+        return JSONResponse({"detalle": "Error interno al procesar la solicitud"}, status_code=500)
 
     @app.exception_handler(RequestValidationError)
     async def _validacion(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -149,11 +181,12 @@ def crear_app(database_url: str | None = None) -> FastAPI:
         comparar_con: int | None = Form(default=None, description="Id de la versión a comparar (opcional)"),
         s: Session = Depends(_sesion),
     ) -> dict:
-        if not nombre.strip():
+        nombre = _limpiar_nombre(nombre)
+        if not nombre:
             raise _error(400, "El nombre de la versión es obligatorio")
         entradas = _leer_subidas(archivos)
         lista_precios = _leer_precios(precios)
-        return _procesar_y_guardar(s, entradas, lista_precios, nombre.strip(), comparar_con)
+        return _procesar_y_guardar(s, entradas, lista_precios, nombre, comparar_con)
 
     @app.post("/procesar-ejemplo", summary="Procesar los archivos de ejemplo",
               description="Procesa los archivos de ejemplo de la revisión B del servidor y los "
@@ -163,7 +196,7 @@ def crear_app(database_url: str | None = None) -> FastAPI:
         nombre: str = Form(default=NOMBRE_EJEMPLO, description="Nombre de la versión"),
         s: Session = Depends(_sesion),
     ) -> dict:
-        nombre = nombre.strip() or NOMBRE_EJEMPLO
+        nombre = _limpiar_nombre(nombre) or NOMBRE_EJEMPLO
         id_a = s.scalar(select(VersionDB.id).where(
             VersionDB.es_ejemplo.is_(True), VersionDB.nombre == NOMBRE_A))
         return _procesar_y_guardar(s, archivos_ejemplo("B"), precios_ejemplo(), nombre, id_a)
