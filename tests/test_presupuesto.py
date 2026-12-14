@@ -51,7 +51,7 @@ def test_leer_precios_con_titulo():
         ["01.02", "Acero", "kg", 4.5],
     ])
     precios, obs = leer_precios(archivo)
-    assert obs == []
+    assert [o.nivel for o in obs] == ["info"]
     assert precios["01.01"].precio_unitario == 1250.0
     assert precios["01.01"].unidad == "m³"
     assert precios["01.02"].precio_unitario == 4.5
