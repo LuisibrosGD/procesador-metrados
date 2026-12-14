@@ -43,6 +43,8 @@ def procesar(
     nombre: str,
     anterior: tuple[str, list[PartidaPresupuesto]] | None = None,
     fecha: datetime | None = None,
+    filas_extra: tuple[list[FilaMetrado], list[Observacion]] | None = None,
+    nombres_extra: list[str] | None = None,
 ) -> Resultado:
     filas: list[FilaMetrado] = []
     observaciones: list[Observacion] = []
@@ -50,6 +52,9 @@ def procesar(
         f, o = _leer_archivo(archivo)
         filas.extend(f)
         observaciones.extend(o)
+    if filas_extra is not None:
+        filas.extend(filas_extra[0])
+        observaciones.extend(filas_extra[1])
 
     consolidadas, obs_consolidacion = consolidar(filas)
     observaciones.extend(obs_consolidacion)
@@ -64,7 +69,7 @@ def procesar(
     return Resultado(
         nombre=nombre,
         fecha=fecha or datetime.now(ZoneInfo("America/Lima")),
-        archivos=[a.nombre for a in archivos],
+        archivos=[a.nombre for a in archivos] + list(nombres_extra or []),
         partidas=partidas,
         observaciones=observaciones,
         comparacion=comparacion,
