@@ -162,10 +162,10 @@ def leer_tabla(
             return
         if p.propia is not None and p.tiene_detalle and abs(p.propia - p.suma_detalle) > 0.01:
             agregar("advertencia", p.fila, p.codigo,
-                    f"El total ({p.propia:g}) no coincide con la suma de parciales "
-                    f"({p.suma_detalle:g}); se usa el total")
+                    f"El total ({p.propia:,.2f}) no coincide con la suma de parciales "
+                    f"({p.suma_detalle:,.2f}); se usa el total")
         if cantidad < 0:
-            agregar("error", p.fila, p.codigo, f"Cantidad negativa ({cantidad:g})")
+            agregar("error", p.fila, p.codigo, f"Cantidad negativa ({cantidad:,.2f})")
             return
         if cantidad == 0:
             agregar("advertencia", p.fila, p.codigo, "Cantidad cero")
@@ -174,7 +174,7 @@ def leer_tabla(
                     f"Unidad '{p.unidad_original}' normalizada a '{p.unidad}'")
         if p.nivel_propia is not None:
             agregar(p.nivel_propia, p.fila, p.codigo,
-                    f"Cantidad '{p.texto_propia}' leída desde texto como {p.propia:g}")
+                    f"Cantidad '{p.texto_propia}' leída desde texto como {p.propia:,.2f}")
         resultado.append(FilaMetrado(
             especialidad, p.codigo, p.descripcion, p.unidad, cantidad,
             archivo, ubicacion, p.fila,
@@ -202,6 +202,9 @@ def leer_tabla(
                 actual = descartada
                 continue
             propia, nivel = convertir_numero(cant_celda)
+            if propia is None and normalizar_texto(cant_celda):
+                agregar("advertencia", num, codigo,
+                        f"Cantidad no numérica: '{normalizar_texto(cant_celda)}'")
             actual = _Partida(
                 num, codigo, normalizar_texto(_celda(fila, col_desc)), unidad_txt, unidad,
                 propia, nivel, normalizar_texto(cant_celda),
@@ -210,6 +213,9 @@ def leer_tabla(
             celda_det = _celda(fila, col_det)
             valor, nivel = convertir_numero(celda_det)
             if valor is None:
+                if normalizar_texto(celda_det) and actual is not descartada:
+                    agregar("advertencia", num, getattr(actual, "codigo", None),
+                            f"Cantidad no numérica: '{normalizar_texto(celda_det)}'")
                 continue
             if actual is None:
                 agregar("error", num, None, "Fila de detalle sin partida")
@@ -218,6 +224,6 @@ def leer_tabla(
                 actual.tiene_detalle = True
                 if nivel is not None:
                     agregar(nivel, num, actual.codigo,
-                            f"Parcial '{normalizar_texto(celda_det)}' leído desde texto como {valor:g}")
+                            f"Parcial '{normalizar_texto(celda_det)}' leído desde texto como {valor:,.2f}")
     cerrar(actual if isinstance(actual, _Partida) else None)
     return resultado, obs

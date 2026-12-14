@@ -133,3 +133,33 @@ def test_sin_encabezado():
     assert filas_m == []
     assert len(obs) == 1 and obs[0].nivel == "error" and obs[0].fila is None
     assert "Hoja sin encabezado reconocible" in obs[0].mensaje
+
+
+def test_mensaje_con_formato_fijo():
+    enc = ["Ítem", "Descripción", "Und", "Parcial", "Total"]
+    filas = [enc, ["01", "A", "m³", None, 125430.55], [None, "d", None, 125430.00, None]]
+    _, obs = leer(filas)
+    assert obs[0].mensaje == (
+        "El total (125,430.55) no coincide con la suma de parciales (125,430.00); "
+        "se usa el total"
+    )
+
+
+def test_cantidad_no_numerica_en_partida():
+    filas = [ENC, ["01", "A", "m³", "12 m3"], ["02", "B", "m³", "n/a"],
+             [None, "d", None, 4.0]]
+    filas_m, obs = leer(filas)
+    assert [f.codigo for f in filas_m] == ["02"] and filas_m[0].cantidad == 4.0
+    msgs = [(o.codigo, o.nivel, o.mensaje) for o in obs]
+    assert ("01", "advertencia", "Cantidad no numérica: '12 m3'") in msgs
+    assert ("01", "error", "Partida sin cantidad") in msgs
+    assert ("02", "advertencia", "Cantidad no numérica: 'n/a'") in msgs
+
+
+def test_cantidad_no_numerica_en_detalle():
+    filas = [ENC, ["01", "A", "m³", None], [None, "d1", None, 2.0],
+             [None, "d2", None, "abc"], [None, "solo texto", None, None]]
+    filas_m, obs = leer(filas)
+    assert filas_m[0].cantidad == 2.0
+    assert [(o.fila, o.nivel, o.mensaje) for o in obs] == [
+        (4, "advertencia", "Cantidad no numérica: 'abc'")]
