@@ -17,6 +17,8 @@ import streamlit as st
 API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
 TIPO_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 NIVELES = ["info", "advertencia", "error"]
+NOMBRE_EJEMPLO_A = "Entrega 1 – planos rev. A"
+NOMBRE_EJEMPLO_B = "Entrega 2 – planos rev. B"
 
 
 # ---------- Llamadas a la API ----------
@@ -121,6 +123,11 @@ def fecha_legible(iso: str) -> str:
     return datetime.fromisoformat(iso).strftime("%d/%m/%Y %H:%M")
 
 
+def escapar_md(texto: str) -> str:
+    """Evita que un nombre escrito por el usuario se interprete como Markdown."""
+    return re.sub(r"([\\`*_{}\[\]()#+\-.!|>~$<&:])", r"\\\1", str(texto))
+
+
 def resumen_comparacion(c: dict) -> str:
     texto = f"Costo directo: {signo_soles(c['diferencia_soles'])}"
     if c["porcentaje"] is not None:
@@ -173,10 +180,10 @@ def tabla_comparacion(items: list[dict]) -> pd.DataFrame:
 
 def mostrar_comparacion(c: dict) -> None:
     st.subheader("Comparación con la versión anterior")
-    st.info(resumen_comparacion(c))
+    st.info(escapar_md(resumen_comparacion(c)))
     df = tabla_comparacion(c["items"])
     estados = sorted(df["Estado"].unique())
-    elegidos = st.multiselect("Estados a mostrar", estados,
+    elegidos = st.multiselect("Estados a mostrar", estados, placeholder="Elija estados",
                               default=[e for e in estados if e != "sin cambio"],
                               key=f"estados_{c['nombre_anterior']}_{len(df)}")
     st.dataframe(df[df["Estado"].isin(elegidos)], hide_index=True, width="stretch",
@@ -191,7 +198,7 @@ def mostrar_comparacion(c: dict) -> None:
 
 def mostrar_resultado(r: dict) -> None:
     st.divider()
-    st.header(f"Resultado: {r['nombre']}")
+    st.header(f"Resultado: {escapar_md(r['nombre'])}")
     obs = pd.DataFrame(r["observaciones"], columns=["nivel"])
     cuenta = obs["nivel"].value_counts()
     c1, c2, c3 = st.columns([1, 2, 2])
@@ -220,6 +227,7 @@ def mostrar_resultado(r: dict) -> None:
 
     st.subheader("Observaciones")
     niveles = st.multiselect("Niveles a mostrar", NIVELES, default=["advertencia", "error"],
+                           placeholder="Elija niveles",
                              key=f"niveles_{r['id']}")
     df_obs = tabla_observaciones(r["observaciones"])
     st.dataframe(df_obs[df_obs["Nivel"].isin(niveles)], hide_index=True, width="stretch",
@@ -267,9 +275,9 @@ def pagina_procesar() -> None:
         precios = st.file_uploader("Lista de precios (.xlsx)", type=["xlsx"])
     nombre = st.text_input("Nombre de la versión (obligatorio)",
                            placeholder="Entrega 2 – planos rev. B")
-    opciones = {"Ninguna": None}
-    opciones.update({f"{v['nombre']} ({fecha_legible(v['fecha'])})": v["id"] for v in versiones})
-    comparar_con = st.selectbox("Comparar con (opcional)", list(opciones))
+    etiquetas = {v["id"]: f"{v['nombre']} ({fecha_legible(v['fecha'])})" for v in versiones}
+    comparar_con = st.selectbox("Comparar con (opcional)", [None, *etiquetas],
+                                format_func=lambda i: "Ninguna" if i is None else etiquetas[i])
 
     if st.button("Procesar"):
         if not archivos:
@@ -279,7 +287,7 @@ def pagina_procesar() -> None:
         elif not nombre.strip():
             st.error("El nombre de la versión es obligatorio.")
         else:
-            ejecutar(api_procesar, archivos, precios, nombre.strip(), opciones[comparar_con])
+            ejecutar(api_procesar, archivos, precios, nombre.strip(), comparar_con)
 
     if "resultado" in st.session_state:
         mostrar_resultado(st.session_state["resultado"])
@@ -319,9 +327,16 @@ def pagina_historial() -> None:
         st.caption("Se necesitan al menos dos versiones.")
         return
     col1, col2 = st.columns(2)
+    por_nombre = {v["nombre"]: v["id"] for v in versiones if v["es_ejemplo"]}
+    id_a, id_b = por_nombre.get(NOMBRE_EJEMPLO_A), por_nombre.get(NOMBRE_EJEMPLO_B)
+    if id_a is not None and id_b is not None:
+        ind_anterior, ind_nueva = ids.index(id_a), ids.index(id_b)
+    else:
+        ind_anterior, ind_nueva = min(1, len(ids) - 1), 0
     anterior = col1.selectbox("Versión anterior", ids, format_func=etiquetas.get,
-                              index=min(1, len(ids) - 1), key="cmp_anterior")
-    nueva = col2.selectbox("Versión nueva", ids, format_func=etiquetas.get, key="cmp_nueva")
+                              index=ind_anterior, key="cmp_anterior")
+    nueva = col2.selectbox("Versión nueva", ids, format_func=etiquetas.get,
+                           index=ind_nueva, key="cmp_nueva")
     if anterior == nueva:
         st.warning("Elija dos versiones distintas.")
         return

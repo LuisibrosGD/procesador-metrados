@@ -68,7 +68,7 @@ Eso toma **~2 horas por entrega** y es fácil equivocarse al copiar o dejar un c
 |---|---|
 | **Resumen** | Datos de la versión y totales, con 2 gráficos. |
 | **Presupuesto** | Cada partida con su cantidad, precio unitario y costo directo. |
-| **Metrado consolidado** | La lista final de partidas, ya sumadas, con el archivo de origen. |
+| **Metrado consolidado** | La lista final de partidas, ya sumadas, con el número de filas de origen de cada una. |
 | **Observaciones** | Todo lo que el programa encontró, con colores por nivel (info, advertencia, error). |
 | **Comparación** | Solo si se comparó con otra versión: cambios por partida, con un gráfico. |
 
@@ -117,7 +117,7 @@ Requisitos: Python 3.13.
 py -3.13 -m venv .venv
 .venv/Scripts/python -m pip install -r requirements-dev.txt
 
-# 2. Generar los archivos de ejemplo (carpeta datos_ejemplo/)
+# 2. (Opcional) Regenerar los archivos de ejemplo; ya vienen versionados en datos_ejemplo/
 .venv/Scripts/python scripts/generar_ejemplos.py
 
 # 3. Levantar la API  → http://localhost:8000/docs
@@ -129,7 +129,7 @@ py -3.13 -m venv .venv
 # 5. Sin web: procesar una carpeta desde la terminal
 .venv/Scripts/python cli.py datos_ejemplo/rev_A --nombre "Rev A"
 
-# 6. Tests (120 en total)
+# 6. Tests (más de 100 pruebas automáticas)
 .venv/Scripts/python -m pytest -q
 ```
 
@@ -162,8 +162,8 @@ No hace falta un formato exacto. El programa busca la fila de encabezados en las
 
 | Dato | Nombres aceptados |
 |---|---|
-| Código | `Item`, `Código` |
-| Descripción | `Descripción`, `Partida` |
+| Código | `Item`, `Código`, `Partida` (si no hay otra columna de código) |
+| Descripción | `Descripción`, o `Partida` cuando ya hay una columna `Item` o `Código` |
 | Unidad | `Und`, `Unidad` |
 | Cantidad | `Total`, `Metrado`, `Cantidad`, `Parcial` |
 
@@ -194,9 +194,14 @@ Después, copia la URL de la web en la línea **Demo** de este README. No subas 
 - **Sin OCR:** solo lee PDF con texto seleccionable, no PDF escaneados (imágenes).
 - **Solo costo directo:** no calcula gastos generales, utilidad ni IGV.
 - **Render gratuito "se duerme":** la primera visita tras un rato sin uso tarda 30–60 segundos.
+- **Tamaño de las hojas:** se leen hasta 5,000 filas y 50 columnas por hoja, y hasta 50 páginas por PDF; lo que sobra se avisa en las observaciones.
 - **Historial limitado:** las versiones de visitantes se podan a 50 como máximo.
 - **No reemplaza la revisión del ingeniero:** señala problemas y cambios, pero la decisión es de la persona.
 
 ## Datos ficticios
 
 Todos los datos son inventados: el proyecto "Edificio Multifamiliar Demo", sus partidas, cantidades y precios. No pertenecen a ninguna empresa ni obra real.
+
+## Cómo se hizo
+
+Desarrollé este proyecto con la ayuda de un asistente de IA (Claude). Yo definí el problema, los requisitos y las reglas del oficio: qué es un metrado, qué errores traen normalmente los archivos y cómo se lee un presupuesto. Revisé y probé el resultado. El diseño y el plan están documentados en `docs/superpowers/` (especificación y plan), y el proyecto tiene pruebas automáticas.
