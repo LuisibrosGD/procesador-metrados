@@ -125,3 +125,15 @@ def test_procesar_solo_registro():
     assert [p.codigo for p in r.partidas] == ["02.02"]
     assert r.partidas[0].cantidad == pytest.approx(50)
     assert r.archivos == ["Registro: X"]
+
+
+def test_parcial_no_supera_el_maximo():
+    with pytest.raises(ValueError, match="El parcial resultante supera 1,000,000,000"):
+        calcular_parcial("m", FilaRegistro("x", "e", veces=1000, largo=1e7))
+
+
+def test_mensajes_nombran_la_unidad():
+    with pytest.raises(ValueError, match="Para m³ se necesitan largo, ancho y alto"):
+        calcular_parcial("m³", FilaRegistro("x", "e", largo=1, ancho=1))
+    with pytest.raises(ValueError, match="Para m² no se usa alto"):
+        calcular_parcial("m²", FilaRegistro("x", "e", largo=1, ancho=1, alto=1))

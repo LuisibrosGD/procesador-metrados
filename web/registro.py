@@ -34,7 +34,7 @@ def _cache_catalogo(_llamar, _json) -> list[dict]:
     return _json(_llamar("GET", "/catalogo"))
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=600, max_entries=20, show_spinner=False)
 def _cache_excel(_h, borrador_id: int, version: str) -> tuple[bytes, str]:
     r = _h._llamar("GET", f"/borradores/{borrador_id}/excel", timeout=120)
     return r.content, _h._nombre_descarga(r, f"borrador_{borrador_id}.xlsx")
@@ -219,15 +219,12 @@ def pagina_registro(h) -> None:
 
     st.subheader("Filas del borrador")
     if filas:
-        st.dataframe(_tabla(filas), hide_index=True, width="stretch", column_config={
-            c: st.column_config.NumberColumn(format="%,.2f")
-            for c in ("Veces", "Largo", "Ancho", "Alto", "Cantidad", "Parcial")})
+        st.dataframe(_tabla(filas), hide_index=True, width="stretch")
         st.caption(f"Total de filas: {len(filas)}")
         sub = _subtotales(filas)
         if not sub.empty:
             st.markdown("**Subtotal por partida**")
-            st.dataframe(sub, hide_index=True, width="stretch", column_config={
-                "Subtotal": st.column_config.NumberColumn(format="%,.2f")})
+            st.dataframe(sub, hide_index=True, width="stretch")
     else:
         st.caption("Este borrador todavía no tiene filas.")
 

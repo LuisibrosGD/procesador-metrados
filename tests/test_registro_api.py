@@ -280,3 +280,62 @@ def test_catalogo_en_cache_no_se_puede_mutar(cliente):
     from api.registro import _catalogo_ejemplo
     assert _catalogo_ejemplo() is _catalogo_ejemplo()
     assert isinstance(_catalogo_ejemplo(), tuple)
+
+
+def _viga(largo, ancho=1.0, alto=1.0):
+    return {"codigo": "03.01", "elemento": "Viga", "largo": largo, "ancho": ancho, "alto": alto}
+
+
+def _n_filas(cliente, bid):
+    return len(cliente.get(f"/borradores/{bid}").json()["filas"])
+
+
+def test_fila_con_parcial_sobre_el_maximo_da_400(cliente):
+    bid = _crear(cliente)
+    r = cliente.post(f"/borradores/{bid}/filas",
+                     json={**_viga(1e7), "veces": 1000, "ancho": 1e3, "alto": 1})
+    assert r.status_code == 400
+    assert "supera" in r.json()["detalle"]
+    assert _n_filas(cliente, bid) == 0
+
+
+def test_total_de_partida_sobre_el_maximo_da_400(cliente, monkeypatch):
+    monkeypatch.setattr("procesador.registro.MAX_CANTIDAD", 100)
+    monkeypatch.setattr("api.registro.MAX_CANTIDAD", 100)
+    bid = _crear(cliente)
+    assert cliente.post(f"/borradores/{bid}/filas", json=_viga(80)).status_code == 200
+    r = cliente.post(f"/borradores/{bid}/filas", json=_viga(80))
+    assert r.status_code == 400
+    assert "El total de la partida 03.01 superaría" in r.json()["detalle"]
+    assert _n_filas(cliente, bid) == 1
+    fid = cliente.post(f"/borradores/{bid}/filas", json=_viga(10)).json()["id"]
+    r = cliente.put(f"/borradores/{bid}/filas/{fid}", json=_viga(30))
+    assert r.status_code == 400
+    assert "El total de la partida 03.01 superaría" in r.json()["detalle"]
+    assert cliente.put(f"/borradores/{bid}/filas/{fid}", json=_viga(15)).status_code == 200
+    filas = cliente.get(f"/borradores/{bid}").json()["filas"]
+    assert sorted(f["parcial"] for f in filas) == [15, 80]
+
+
+def test_detalle_con_fila_vieja_invalida_no_da_500(cliente):
+    from api import db
+    from procesador.registro import FilaRegistro
+    bid = _crear(cliente)
+    with cliente.app.state.SessionLocal() as s:
+        db.agregar_fila(s, bid, FilaRegistro("03.01", "Vieja", largo=1, ancho=1))  # falta alto
+    r = cliente.get(f"/borradores/{bid}")
+    assert r.status_code == 200
+    assert r.json()["filas"][0]["parcial"] is None
+
+
+@pytest.mark.parametrize("ruta", ["/borradores/99999999999", "/versiones/99999999999",
+                                  "/borradores/99999999999/excel"])
+def test_ids_enormes_no_dan_500(cliente, ruta):
+    r = cliente.get(ruta)
+    assert r.status_code in (404, 422)
+    assert "inválidos" in r.json()["detalle"] or "No existe" in r.json()["detalle"]
+
+
+def test_id_de_fila_enorme_no_da_500(cliente):
+    bid = _crear(cliente)
+    assert cliente.delete(f"/borradores/{bid}/filas/99999999999").status_code == 422

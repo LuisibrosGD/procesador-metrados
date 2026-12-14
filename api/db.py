@@ -5,7 +5,7 @@ import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import DateTime, Engine, ForeignKey, Text, create_engine, select
+from sqlalchemy import DateTime, Engine, ForeignKey, Text, create_engine, func, select
 from sqlalchemy.orm import (DeclarativeBase, Mapped, Session, mapped_column, relationship,
                             sessionmaker)
 from sqlalchemy.pool import StaticPool
@@ -207,12 +207,14 @@ def crear_borrador(s: Session, nombre: str, es_ejemplo: bool = False) -> int:
 
 
 def listar_borradores(s: Session) -> list[dict]:
-    borradores = s.scalars(select(BorradorDB).order_by(BorradorDB.modificado.desc(),
-                                                       BorradorDB.id.desc()))
+    n_filas = (select(func.count(FilaRegistroDB.id))
+               .where(FilaRegistroDB.borrador_id == BorradorDB.id).scalar_subquery())
+    borradores = s.execute(select(BorradorDB, n_filas).order_by(BorradorDB.modificado.desc(),
+                                                                BorradorDB.id.desc()))
     return [
-        {"id": b.id, "nombre": b.nombre, "n_filas": len(b.filas),
+        {"id": b.id, "nombre": b.nombre, "n_filas": n,
          "modificado": _con_zona(b.modificado).isoformat(), "es_ejemplo": b.es_ejemplo}
-        for b in borradores
+        for b, n in borradores
     ]
 
 

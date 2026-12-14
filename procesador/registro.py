@@ -69,11 +69,13 @@ def calcular_parcial(unidad: str, fila: FilaRegistro) -> float:
     requeridas = medidas_requeridas(unidad)
     faltan = [m for m in requeridas if getattr(fila, m) is None]
     if faltan:
-        raise ValueError(f"Faltan medidas: para esta unidad se necesitan {_lista(list(requeridas))}")
+        raise ValueError(
+            f"Para {unidad} se necesitan {_lista(list(requeridas))}")
     sobran = [m for m in _MEDIDAS if m not in requeridas and getattr(fila, m) is not None]
     if sobran:
         raise ValueError(
-            f"Sobran medidas ({_lista(sobran)}): para esta unidad solo se usan {_lista(list(requeridas))}")
+            f"Para {unidad} no se usa {_lista(sobran)}"
+            f" (solo {_lista(list(requeridas))})")
     for nombre in ("veces", *requeridas):
         if not _valida(getattr(fila, nombre)):
             raise ValueError(
@@ -81,6 +83,8 @@ def calcular_parcial(unidad: str, fila: FilaRegistro) -> float:
     parcial = float(fila.veces)
     for nombre in requeridas:
         parcial *= float(getattr(fila, nombre))
+    if parcial > MAX_CANTIDAD:
+        raise ValueError(f"El parcial resultante supera {MAX_CANTIDAD:,.0f}")
     return parcial
 
 
