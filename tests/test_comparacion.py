@@ -50,6 +50,12 @@ def test_cambio_de_precio_sin_cambio_de_cantidad():
     item = comp.items[0]
     assert item.estado == "sin cambio"
     assert item.diferencia_soles == 200
+    assert item.porcentaje == 0.0
+
+
+def test_porcentaje_item_sobre_cantidad():
+    comp = comparar([_p("01.01", 10, 100)], [_p("01.01", 12, 100)], "v1")
+    assert comp.items[0].porcentaje == 20.0
 
 
 def test_totales():

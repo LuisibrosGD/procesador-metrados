@@ -61,7 +61,7 @@ def comparar(
                 cantidad_anterior=cant_ant,
                 cantidad_nueva=cant_nue,
                 diferencia=diferencia,
-                porcentaje=_porcentaje(dif_soles, parcial_ant),
+                porcentaje=_porcentaje(diferencia, cant_ant),
                 parcial_anterior=parcial_ant,
                 parcial_nuevo=parcial_nue,
                 diferencia_soles=dif_soles,
