@@ -181,6 +181,8 @@ def mostrar_comparacion(c: dict) -> None:
                               key=f"estados_{c['nombre_anterior']}_{len(df)}")
     st.dataframe(df[df["Estado"].isin(elegidos)], hide_index=True, width="stretch",
                  column_config={
+                     "Cambio (%)": st.column_config.TextColumn(alignment="right"),
+                     "Descripción": st.column_config.TextColumn(width="medium"),
                      "Cant. anterior": st.column_config.NumberColumn(format="%,.2f"),
                      "Cant. nueva": st.column_config.NumberColumn(format="%,.2f"),
                      "Diferencia": st.column_config.NumberColumn(format="%,.2f"),
@@ -220,8 +222,8 @@ def mostrar_resultado(r: dict) -> None:
     niveles = st.multiselect("Niveles a mostrar", NIVELES, default=["advertencia", "error"],
                              key=f"niveles_{r['id']}")
     df_obs = tabla_observaciones(r["observaciones"])
-    st.dataframe(df_obs[df_obs["Nivel"].isin(niveles)], hide_index=True,
-                 width="stretch")
+    st.dataframe(df_obs[df_obs["Nivel"].isin(niveles)], hide_index=True, width="stretch",
+                 column_config={"Fila": st.column_config.TextColumn(alignment="right")})
 
     if r["comparacion"]:
         mostrar_comparacion(r["comparacion"])
