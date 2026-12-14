@@ -6,6 +6,7 @@ guardado de versiones). `crear_router` recibe ese módulo para no importarlo de 
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 import unicodedata
 from dataclasses import asdict
 from types import ModuleType
@@ -24,6 +25,8 @@ from procesador.registro import (FilaRegistro, PartidaCatalogo, calcular_parcial
 
 MAX_FILAS_BORRADOR = 200
 MAX_ELEMENTO = 200
+MAX_CODIGO = 20
+MSG_EJEMPLO = "El borrador de ejemplo no se puede modificar; cree un borrador nuevo"
 
 
 class BorradorEntrada(BaseModel):
@@ -40,8 +43,10 @@ class FilaEntrada(BaseModel):
     cantidad: float | None = None
 
 
-def _catalogo_ejemplo() -> list[PartidaCatalogo]:
-    return catalogo_desde_precios(leer_precios(precios_ejemplo())[0])
+@lru_cache(maxsize=1)
+def _catalogo_ejemplo() -> tuple[PartidaCatalogo, ...]:
+    """Catálogo de la lista de ejemplo; es una tupla para que nadie modifique la caché."""
+    return tuple(catalogo_desde_precios(leer_precios(precios_ejemplo())[0]))
 
 
 def _fila_a_json(fila_id: int, fila: FilaRegistro, por_codigo: dict[str, PartidaCatalogo]) -> dict:
@@ -72,9 +77,17 @@ def crear_router(m: ModuleType) -> APIRouter:
             raise m._error(404, f"No existe el borrador {borrador_id}")
         return borrador
 
+    def editable_o_404(s: Session, borrador_id: int) -> db.BorradorDB:
+        b = borrador_o_404(s, borrador_id)
+        if b.es_ejemplo:
+            raise m._error(400, MSG_EJEMPLO)
+        return b
+
     def validar(entrada: FilaEntrada) -> FilaRegistro:
         """Sanea la fila y la valida contra el catálogo y la unidad; si falla, 400."""
         codigo = normalizar_texto(entrada.codigo)
+        if len(codigo) > MAX_CODIGO:
+            raise m._error(400, "Código de partida demasiado largo")
         elemento = normalizar_texto(entrada.elemento)
         if not elemento:
             raise m._error(400, "El elemento es obligatorio")
@@ -122,7 +135,7 @@ def crear_router(m: ModuleType) -> APIRouter:
 
     @router.post("/borradores/{borrador_id}/filas", summary="Agregar una fila")
     def agregar(borrador_id: int, entrada: FilaEntrada, s: Session = Depends(m._sesion)) -> dict:
-        b = borrador_o_404(s, borrador_id)
+        b = editable_o_404(s, borrador_id)
         if len(b.filas) >= MAX_FILAS_BORRADOR:
             raise m._error(400, f"El borrador ya tiene {MAX_FILAS_BORRADOR} filas")
         fila = validar(entrada)
@@ -132,7 +145,7 @@ def crear_router(m: ModuleType) -> APIRouter:
     @router.put("/borradores/{borrador_id}/filas/{fila_id}", summary="Editar una fila")
     def editar(borrador_id: int, fila_id: int, entrada: FilaEntrada,
                s: Session = Depends(m._sesion)) -> dict:
-        borrador_o_404(s, borrador_id)
+        editable_o_404(s, borrador_id)
         fila = validar(entrada)
         if not db.editar_fila(s, borrador_id, fila_id, fila):
             raise m._error(404, f"No existe la fila {fila_id}")
@@ -141,7 +154,7 @@ def crear_router(m: ModuleType) -> APIRouter:
     @router.delete("/borradores/{borrador_id}/filas/{fila_id}", status_code=204,
                    summary="Borrar una fila")
     def borrar_fila(borrador_id: int, fila_id: int, s: Session = Depends(m._sesion)) -> Response:
-        borrador_o_404(s, borrador_id)
+        editable_o_404(s, borrador_id)
         if not db.borrar_fila(s, borrador_id, fila_id):
             raise m._error(404, f"No existe la fila {fila_id}")
         return Response(status_code=204)
@@ -157,7 +170,7 @@ def crear_router(m: ModuleType) -> APIRouter:
                 response_class=Response, responses={200: {"content": {m.TIPO_XLSX: {}}}})
     def excel(borrador_id: int, s: Session = Depends(m._sesion)) -> Response:
         b = borrador_o_404(s, borrador_id)
-        contenido = exportar_borrador(b.nombre, db.filas_de(b), _catalogo_ejemplo())
+        contenido = exportar_borrador(b.nombre, db.filas_de(b), list(_catalogo_ejemplo()))
         return Response(contenido, media_type=m.TIPO_XLSX, headers={
             "Content-Disposition": f'attachment; filename="{_nombre_excel(b.nombre)}"'})
 

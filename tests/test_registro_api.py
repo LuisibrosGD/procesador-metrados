@@ -250,3 +250,33 @@ def test_fila_de_otro_borrador_da_404(cliente):
     assert cliente.put(f"/borradores/{b}/filas/{fid}", json=VIGA).status_code == 404
     assert cliente.delete(f"/borradores/{b}/filas/{fid}").status_code == 404
     assert len(cliente.get(f"/borradores/{a}").json()["filas"]) == 1
+
+
+def test_ejemplo_es_de_solo_lectura(cliente):
+    ej = _ejemplo(cliente)["id"]
+    fila_id = cliente.get(f"/borradores/{ej}").json()["filas"][0]["id"]
+    esperado = "El borrador de ejemplo no se puede modificar; cree un borrador nuevo"
+    respuestas = [
+        cliente.post(f"/borradores/{ej}/filas", json=VIGA),
+        cliente.put(f"/borradores/{ej}/filas/{fila_id}", json=VIGA),
+        cliente.delete(f"/borradores/{ej}/filas/{fila_id}"),
+    ]
+    for r in respuestas:
+        assert r.status_code == 400 and r.json()["detalle"] == esperado
+    assert len(cliente.get(f"/borradores/{ej}").json()["filas"]) == 6
+    assert cliente.get(f"/borradores/{ej}/excel").status_code == 200
+    assert cliente.post(f"/borradores/{ej}/procesar", data={"nombre": "Ej"}).status_code == 200
+
+
+def test_codigo_demasiado_largo(cliente):
+    bid = _crear(cliente)
+    r = cliente.post(f"/borradores/{bid}/filas",
+                     json={"codigo": "9" * 21, "elemento": "x", "largo": 1})
+    assert r.status_code == 400
+    assert r.json()["detalle"] == "Código de partida demasiado largo"
+
+
+def test_catalogo_en_cache_no_se_puede_mutar(cliente):
+    from api.registro import _catalogo_ejemplo
+    assert _catalogo_ejemplo() is _catalogo_ejemplo()
+    assert isinstance(_catalogo_ejemplo(), tuple)
