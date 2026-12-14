@@ -76,6 +76,7 @@ def _subtotales(filas: list[dict]) -> pd.DataFrame:
     if df.empty:
         return df
     g = df.groupby(["codigo", "descripcion", "unidad"], as_index=False)["parcial"].sum()
+    g["parcial"] = g["parcial"].map(lambda v: f"{v:,.2f}")
     return g.rename(columns={"codigo": "Código", "descripcion": "Descripción",
                              "unidad": "Unidad", "parcial": "Subtotal"})
 
