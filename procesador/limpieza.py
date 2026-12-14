@@ -13,6 +13,7 @@ _UNIDADES = {
     "kg": "kg", "kgs": "kg",
     "und": "und", "u": "und", "un": "und", "unid": "und", "pza": "und", "pieza": "und",
     "glb": "glb", "gl": "glb", "global": "glb",
+    "pto": "pto", "pt": "pto", "punto": "pto",
 }
 
 _NUMERO = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)$")

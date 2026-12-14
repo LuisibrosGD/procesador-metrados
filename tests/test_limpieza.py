@@ -9,6 +9,7 @@ from procesador.limpieza import (clave, convertir_numero, normalizar_texto,
     ("kg", "kg"), ("KG", "kg"), ("Kg.", "kg"),
     ("m2", "m²"), ("M2", "m²"), ("ml", "m"), ("m.l.", "m"), ("m", "m"),
     ("und", "und"), ("u", "und"), ("pza", "und"), ("glb", "glb"),
+    ("pto", "pto"), ("PTO.", "pto"), ("pt", "pto"), ("punto", "pto"),
     ("", None), (None, None), ("xyz", None)])
 def test_normalizar_unidad(entrada, esperado): assert normalizar_unidad(entrada) == esperado
 
