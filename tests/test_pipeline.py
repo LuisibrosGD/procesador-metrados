@@ -22,6 +22,12 @@ def test_rev_A_punta_a_punta():
     assert any("no coincide" in m for m in _mensajes(r, "advertencia"))
     assert r.costo_total == pytest.approx(sum(p.parcial for p in r.partidas))
     assert r.costo_total > 0
+    por_codigo = {p.codigo: p for p in r.partidas}
+    assert por_codigo["02.02"].cantidad == pytest.approx(4820.5)
+    estructuras = [p for p in r.partidas if p.especialidad == "Estructuras"]
+    assert not {"M3", "Kg."} & {p.unidad for p in estructuras}
+    assert por_codigo["01.01"].unidad == "m³" and por_codigo["02.02"].unidad == "kg"
+    assert [p.especialidad for p in r.partidas][0] == "Estructuras"
 
 
 def test_rev_B_contra_A():

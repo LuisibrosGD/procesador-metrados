@@ -88,7 +88,6 @@ INSTALACIONES = [
     ("13.03", "Pozo de puesta a tierra", "und", 2.00, None),   # sin precio a propósito
     ("13.04", "Luminaria LED de 18 W para techo", "und", 142.00, 46.00),
 ]
-PTOS_PDF = {"m2": "m2", "m3": "m3"}  # el PDF usa fuentes latin-1: se escribe m2/m3
 
 # Cambios de la rev. B respecto de la rev. A
 B_AUMENTA = {"02.01": 12.0}            # +12 m³ de concreto en columnas
@@ -215,7 +214,7 @@ def generar_instalaciones(revision: str, ruta: Path) -> None:
     for cap, titulo in CAPITULOS_INSTALACIONES.items():
         lineas = [(cap, titulo, "", "")]
         for cod, desc, uni, cant, _ in _por_capitulo(_revision(INSTALACIONES, revision))[cap]:
-            lineas.append((cod, desc, PTOS_PDF.get(uni, uni), f"{cant:,.2f}"))
+            lineas.append((cod, desc, uni, f"{cant:,.2f}"))
         for linea in lineas:
             if filas == por_pagina:
                 pdf.add_page()
@@ -238,7 +237,7 @@ def generar_precios(ruta: Path) -> None:
     ws.append(["Código", "Descripción", "Unidad", "Precio unitario (S/)"])
     for c in ws[3]:
         c.font = Font(bold=True)
-    unidades = {"M3": "m³", "Kg.": "kg", "M2": "m²", "m2": "m²", "m3": "m³"}
+    unidades = {"M3": "m³", "Kg.": "kg", "M2": "m²", "m2": "m²"}
     todas = ESTRUCTURAS + ARQUITECTURA + B_NUEVAS + INSTALACIONES
     for cod, desc, uni, _, precio in todas:
         if precio is None:

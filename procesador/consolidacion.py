@@ -39,7 +39,13 @@ def consolidar(
     orden_esp: dict[str, int] = {}
     for f in filas:
         orden_esp.setdefault(f.especialidad, len(orden_esp))
-    partidas.sort(key=lambda p: (orden_esp[p.especialidad], orden_codigo(p.codigo)))
+    menor: dict[str, tuple] = {}
+    for p in partidas:
+        c = orden_codigo(p.codigo)
+        if p.especialidad not in menor or c < menor[p.especialidad]:
+            menor[p.especialidad] = c
+    partidas.sort(key=lambda p: (menor[p.especialidad], orden_esp[p.especialidad],
+                                 orden_codigo(p.codigo)))
 
     return partidas, _validar(filas)
 

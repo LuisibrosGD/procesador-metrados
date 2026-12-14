@@ -47,11 +47,18 @@ def test_orden():
     assert [p.codigo for p in partidas] == ["01.1", "05.2", "05.10"]
 
 
-def test_orden_especialidades_por_aparicion():
+def test_orden_especialidades_por_codigo_menor():
     partidas, _ = consolidar([
-        fila("09.1", esp="Arquitectura"), fila("01.1", esp="Estructuras", n=2),
+        fila("09.1", esp="Arquitectura"), fila("05.1", esp="Arquitectura", n=2),
+        fila("01.1", esp="Estructuras", n=3),
     ])
-    assert [p.especialidad for p in partidas] == ["Arquitectura", "Estructuras"]
+    assert [p.especialidad for p in partidas] == ["Estructuras", "Arquitectura", "Arquitectura"]
+    assert [p.codigo for p in partidas] == ["01.1", "05.1", "09.1"]
+
+
+def test_orden_especialidades_empate_por_aparicion():
+    partidas, _ = consolidar([fila("01.1", esp="B"), fila("01.1", esp="A", n=2)])
+    assert [p.especialidad for p in partidas] == ["B", "A"]
 
 
 def test_vacio():
