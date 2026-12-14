@@ -6,6 +6,8 @@ from io import BytesIO
 import openpyxl
 
 from procesador.lectura_tabla import especialidad_desde_nombre, leer_tabla
+from procesador.limites import leer_hoja_acotada
+from procesador.limpieza import normalizar_texto
 from procesador.modelos import ArchivoEntrada, FilaMetrado, Observacion
 
 
@@ -17,9 +19,11 @@ def leer_excel(archivo: ArchivoEntrada) -> tuple[list[FilaMetrado], list[Observa
     observaciones: list[Observacion] = []
     try:
         for hoja in libro.worksheets:
-            crudas = [list(f) for f in hoja.iter_rows(values_only=True)]
-            f, o = leer_tabla(crudas, archivo.nombre, f"Hoja {hoja.title}", especialidad)
+            ubicacion = f"Hoja {normalizar_texto(hoja.title)}"
+            crudas, o_lectura = leer_hoja_acotada(hoja, archivo.nombre, ubicacion)
+            f, o = leer_tabla(crudas, archivo.nombre, ubicacion, especialidad)
             filas.extend(f)
+            observaciones.extend(o_lectura)
             observaciones.extend(o)
     finally:
         libro.close()

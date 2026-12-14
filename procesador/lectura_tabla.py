@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
+from procesador import limites
 from procesador.limpieza import (
     clave,
     convertir_numero,
@@ -203,6 +204,11 @@ def leer_tabla(
                 actual = descartada
                 continue
             propia, nivel = convertir_numero(cant_celda)
+            if propia is not None and abs(propia) > limites.MAX_CANTIDAD:
+                agregar("error", num, codigo,
+                        f"Cantidad fuera de rango: '{normalizar_texto(cant_celda)}'; no se suma")
+                actual = descartada
+                continue
             if propia is None and normalizar_texto(cant_celda):
                 agregar("advertencia", num, codigo,
                         f"Cantidad no numérica: '{normalizar_texto(cant_celda)}'")
@@ -213,7 +219,17 @@ def leer_tabla(
         else:
             celda_det = _celda(fila, col_det)
             valor, nivel = convertir_numero(celda_det)
+            if valor is not None and abs(valor) > limites.MAX_CANTIDAD:
+                agregar("error", num, getattr(actual, "codigo", None),
+                        f"Cantidad fuera de rango: '{normalizar_texto(celda_det)}'; no se suma")
+                continue
             if valor is None:
+                if col_det != col_cant:
+                    # sin parcial pero con total en la columna de cantidad: no perderlo en silencio
+                    total, _ = convertir_numero(_celda(fila, col_cant))
+                    if total is not None and abs(total) <= limites.MAX_CANTIDAD:
+                        agregar("error", num, getattr(actual, "codigo", None),
+                                f"Fila sin código con cantidad {total:,.2f}; no se suma")
                 if normalizar_texto(celda_det) and actual is not descartada:
                     agregar("advertencia", num, getattr(actual, "codigo", None),
                             f"Cantidad no numérica: '{normalizar_texto(celda_det)}'")

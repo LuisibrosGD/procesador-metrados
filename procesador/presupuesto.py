@@ -5,6 +5,7 @@ from io import BytesIO
 
 from openpyxl import load_workbook
 
+from procesador import limites
 from procesador.lectura_tabla import encontrar_encabezado
 from procesador.limpieza import convertir_numero, normalizar_texto, normalizar_unidad
 from procesador.modelos import (
@@ -30,21 +31,22 @@ ROLES_PRECIOS = {
 
 def leer_precios(archivo: ArchivoEntrada) -> tuple[dict[str, Precio], list[Observacion]]:
     try:
-        libro = load_workbook(BytesIO(archivo.contenido), data_only=True)
+        libro = load_workbook(BytesIO(archivo.contenido), data_only=True, read_only=True)
     except Exception:
         return {}, [Observacion(archivo.nombre, "", None, None, "error",
                                 "No se pudo abrir el Excel de precios")]
     try:
         hoja = libro.worksheets[0]
-        ubicacion = hoja.title
-        filas = [list(f) for f in hoja.iter_rows(values_only=True)]
+        ubicacion = normalizar_texto(hoja.title)
+        filas, obs_lectura = limites.leer_hoja_acotada(hoja, archivo.nombre, ubicacion)
     finally:
         libro.close()
 
     hallado = encontrar_encabezado(filas, ROLES_PRECIOS)
     if hallado is None:
-        return {}, [Observacion(archivo.nombre, ubicacion, None, None, "error",
-                                "Excel de precios sin encabezado reconocible")]
+        return {}, obs_lectura + [Observacion(
+            archivo.nombre, ubicacion, None, None, "error",
+            "Excel de precios sin encabezado reconocible")]
     idx, mapa = hallado
     c_cod, c_desc, c_uni, c_pre = (mapa[r][0] for r in ("codigo", "descripcion", "unidad", "precio"))
 
@@ -52,7 +54,7 @@ def leer_precios(archivo: ArchivoEntrada) -> tuple[dict[str, Precio], list[Obser
         return fila[col] if col < len(fila) else None
 
     precios: dict[str, Precio] = {}
-    obs: list[Observacion] = []
+    obs: list[Observacion] = list(obs_lectura)
     for i in range(idx + 1, len(filas)):
         fila = filas[i]
         codigo = normalizar_texto(celda(fila, c_cod))
@@ -60,6 +62,11 @@ def leer_precios(archivo: ArchivoEntrada) -> tuple[dict[str, Precio], list[Obser
             continue
         crudo = celda(fila, c_pre)
         valor, nivel = convertir_numero(crudo)
+        if valor is not None and valor > limites.MAX_CANTIDAD:
+            obs.append(Observacion(
+                archivo.nombre, ubicacion, i + 1, codigo, "error",
+                f"Precio fuera de rango ('{normalizar_texto(crudo)}'); se omite la fila"))
+            continue
         if valor is None or valor < 0:
             motivo = "negativo" if valor is not None else "no numérico"
             obs.append(Observacion(
@@ -88,12 +95,12 @@ def presupuestar(
     for p in partidas:
         precio = precios.get(normalizar_texto(p.codigo))
         if precio is None:
-            obs.append(Observacion("", "", None, p.codigo, "advertencia",
+            obs.append(Observacion("(lista de precios)", "", None, p.codigo, "advertencia",
                                    f"Partida {p.codigo} sin precio unitario"))
             unitario, parcial = None, 0.0
         elif precio.unidad != p.unidad:
             obs.append(Observacion(
-                "", "", None, p.codigo, "advertencia",
+                "(lista de precios)", "", None, p.codigo, "advertencia",
                 f"Unidad del metrado ({p.unidad}) distinta a la del precio ({precio.unidad})"))
             unitario, parcial = precio.precio_unitario, 0.0
         else:

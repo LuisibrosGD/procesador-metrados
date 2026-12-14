@@ -1,6 +1,7 @@
 """Normalización de unidades, números, textos y encabezados."""
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 
@@ -22,7 +23,9 @@ _NUMERO = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)$")
 def normalizar_texto(valor: object) -> str:
     if valor is None:
         return ""
-    return re.sub(r"\s+", " ", str(valor)).strip()
+    texto = re.sub(r"\s+", " ", str(valor))
+    texto = "".join(c for c in texto if unicodedata.category(c) not in ("Cc", "Cs"))
+    return texto.strip()
 
 
 def clave(valor: object) -> str:
@@ -40,9 +43,11 @@ def convertir_numero(valor: object) -> tuple[float | None, Nivel | None]:
     if isinstance(valor, bool):
         return None, None
     if isinstance(valor, (int, float)):
-        if valor != valor or valor in (float("inf"), float("-inf")):
+        try:
+            numero = float(valor)
+        except OverflowError:
             return None, None
-        return float(valor), None
+        return (numero, None) if math.isfinite(numero) else (None, None)
     if not isinstance(valor, str):
         return None, None
     texto = re.sub(r"\s+", "", valor)
@@ -61,11 +66,12 @@ def convertir_numero(valor: object) -> tuple[float | None, Nivel | None]:
                 texto = texto.replace(",", "")
     if not _NUMERO.match(texto):
         return None, None
-    return float(texto), nivel
+    numero = float(texto)
+    return (numero, nivel) if math.isfinite(numero) else (None, None)
 
 
 def orden_codigo(codigo: str) -> tuple:
     partes = normalizar_texto(codigo).split(".")
-    if partes and all(p.isdigit() for p in partes):
+    if partes and all(p.isdecimal() and len(p) <= 18 for p in partes):
         return tuple(int(p) for p in partes)
     return (float("inf"), normalizar_texto(codigo))
