@@ -56,3 +56,12 @@ def test_orden_especialidades_por_aparicion():
 
 def test_vacio():
     assert consolidar([]) == ([], [])
+
+
+def test_unidades_y_descripciones_distintas():
+    partidas, obs = consolidar([
+        fila(unidad="m3", desc="Concreto"), fila(unidad="m2", desc="Losa", n=2),
+    ])
+    assert [p.descripcion for p in partidas] == ["Concreto", "Concreto"]
+    assert sum("descripciones distintas" in o.mensaje for o in obs) == 1
+    assert sum("unidades distintas" in o.mensaje for o in obs) == 1

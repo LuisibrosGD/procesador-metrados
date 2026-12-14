@@ -24,13 +24,15 @@ def consolidar(
         ],
         columns=["especialidad", "codigo", "descripcion", "unidad", "cantidad"],
     )
-    grupos = df.groupby(["especialidad", "codigo", "unidad"], sort=False).agg(
-        descripcion=("descripcion", "first"),
+    grupos = df.groupby(["especialidad", "codigo", "unidad"], sort=False, dropna=False).agg(
         cantidad=("cantidad", "sum"),
         n_filas=("cantidad", "size"),
     )
+    descripcion_de: dict[tuple[str, str], str] = {}
+    for f in filas:
+        descripcion_de.setdefault((f.especialidad, f.codigo), f.descripcion)
     partidas = [
-        PartidaConsolidada(esp, cod, str(r.descripcion), uni, float(r.cantidad), int(r.n_filas))
+        PartidaConsolidada(esp, cod, descripcion_de[(esp, cod)], uni, float(r.cantidad), int(r.n_filas))
         for (esp, cod, uni), r in grupos.iterrows()
     ]
 
