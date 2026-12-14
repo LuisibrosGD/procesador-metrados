@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from datetime import datetime
 
 import altair as alt
@@ -34,15 +35,31 @@ def _mensaje_error(r: httpx.Response) -> str:
 def _llamar(metodo: str, ruta: str, timeout: float = 60, **kwargs) -> httpx.Response:
     try:
         r = httpx.request(metodo, f"{API_URL}{ruta}", timeout=timeout, **kwargs)
-    except httpx.HTTPError:
-        raise ErrorApi("No se pudo conectar con el servidor. Intente de nuevo en unos segundos.")
+    except (httpx.HTTPError, httpx.InvalidURL):
+        raise ErrorApi("No se pudo conectar con el servidor. Intente de nuevo en unos segundos.") from None
     if r.status_code >= 400:
         raise ErrorApi(_mensaje_error(r))
     return r
 
 
-def despertar_servidor() -> None:
-    _llamar("GET", "/salud", timeout=90)
+def _json(r: httpx.Response):
+    try:
+        return r.json()
+    except ValueError:
+        raise ErrorApi("Respuesta inesperada del servidor") from None
+
+
+def despertar_servidor(espera_total: float = 90, pausa: float = 3) -> None:
+    """Reintenta /salud mientras el servidor gratuito se despierta (502/503 o sin conexión)."""
+    limite = time.monotonic() + espera_total
+    while True:
+        try:
+            _llamar("GET", "/salud", timeout=min(30, espera_total))
+            return
+        except ErrorApi:
+            if time.monotonic() + pausa >= limite:
+                raise
+            time.sleep(pausa)
 
 
 def api_procesar(archivos, precios, nombre: str, comparar_con: int | None) -> dict:
@@ -52,15 +69,15 @@ def api_procesar(archivos, precios, nombre: str, comparar_con: int | None) -> di
     datos = {"nombre": nombre}
     if comparar_con is not None:
         datos["comparar_con"] = str(comparar_con)
-    return _llamar("POST", "/procesar", timeout=120, files=files, data=datos).json()
+    return _json(_llamar("POST", "/procesar", timeout=120, files=files, data=datos))
 
 
 def api_procesar_ejemplo() -> dict:
-    return _llamar("POST", "/procesar-ejemplo", timeout=120).json()
+    return _json(_llamar("POST", "/procesar-ejemplo", timeout=120))
 
 
 def api_versiones() -> list[dict]:
-    return _llamar("GET", "/versiones").json()
+    return _json(_llamar("GET", "/versiones"))
 
 
 def _nombre_descarga(r: httpx.Response, respaldo: str) -> str:
@@ -69,11 +86,13 @@ def _nombre_descarga(r: httpx.Response, respaldo: str) -> str:
     return m.group(1) if m else respaldo
 
 
+@st.cache_data(ttl=600, show_spinner=False)
 def api_excel(version_id: int) -> tuple[bytes, str]:
     r = _llamar("GET", f"/versiones/{version_id}/excel", timeout=120)
     return r.content, _nombre_descarga(r, f"resumen_version_{version_id}.xlsx")
 
 
+@st.cache_data(ttl=600, show_spinner=False)
 def api_comparar_xlsx(anterior: int, nueva: int) -> tuple[bytes, str]:
     r = _llamar("GET", "/comparar", timeout=120,
                 params={"anterior": anterior, "nueva": nueva, "formato": "xlsx"})
@@ -81,7 +100,7 @@ def api_comparar_xlsx(anterior: int, nueva: int) -> tuple[bytes, str]:
 
 
 def api_comparar(anterior: int, nueva: int) -> dict:
-    return _llamar("GET", "/comparar", params={"anterior": anterior, "nueva": nueva}).json()
+    return _json(_llamar("GET", "/comparar", params={"anterior": anterior, "nueva": nueva}))
 
 
 # ---------- Formato ----------
@@ -253,6 +272,8 @@ def pagina_procesar() -> None:
     if st.button("Procesar"):
         if not archivos:
             st.error("Suba al menos un archivo de metrados.")
+        elif uso_precios == "Subir mi Excel" and precios is None:
+            st.error("Suba su lista de precios (.xlsx) o elija usar la de ejemplo.")
         elif not nombre.strip():
             st.error("El nombre de la versión es obligatorio.")
         else:
