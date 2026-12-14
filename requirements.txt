@@ -1,0 +1,11 @@
+pandas
+openpyxl
+pdfplumber
+fastapi
+uvicorn[standard]
+python-multipart
+sqlalchemy>=2
+psycopg[binary]
+streamlit
+httpx
+tzdata
