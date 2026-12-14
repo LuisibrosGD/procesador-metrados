@@ -1,0 +1,26 @@
+# Despliegue en Render (plan gratuito). Ver la sección "Cómo publicarlo" del README.
+services:
+  - type: web
+    name: metrados-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /salud
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.3
+      - key: DATABASE_URL
+        sync: false # se pega a mano: la cadena de conexión de Neon (postgresql://...)
+
+  - type: web
+    name: metrados-web
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run web/app.py --server.port $PORT --server.address 0.0.0.0
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.3
+      - key: API_URL
+        sync: false # se pega a mano: la URL pública de metrados-api (https://metrados-api-xxxx.onrender.com)

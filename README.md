@@ -1,0 +1,202 @@
+# Procesador de Metrados — Python + FastAPI + Streamlit
+
+Una herramienta para la oficina técnica de una obra: recibe los **metrados** que entregan las especialidades (en Excel y PDF), los limpia, los revisa, los suma, calcula el **presupuesto** y muestra qué cambió respecto a la entrega anterior. El resultado sale como un Excel con formato y gráficos, listo para revisar.
+
+> **Demo:** (se agrega al publicar en Render)
+>
+> La demo usa datos ficticios del "Edificio Multifamiliar Demo". La primera visita tarda 30–60 segundos porque el plan gratuito "se duerme" cuando nadie lo usa.
+
+![Pantalla para procesar archivos](docs/capturas/procesar.png)
+
+## El problema
+
+Dos palabras que se usan mucho en este proyecto:
+
+- **Metrado:** la cuantificación de cada trabajo de la obra: cuántos m³ de concreto, kg de acero, m² de encofrado, etc.
+- **Partida:** cada trabajo (ítem) del presupuesto, por ejemplo "Concreto en columnas f'c=210 kg/cm²".
+
+Cada especialidad (arquitectura, estructuras, instalaciones) entrega su metrado en su propio archivo, con su propio formato. Para sacar el presupuesto de cada entrega, alguien de la oficina técnica tenía que hacer esto a mano:
+
+- Abrir cada archivo (algunos son PDF) y copiar los datos a un solo Excel.
+- Arreglar unidades escritas de distintas formas (`m3`, `M3`, `mt3`, `m³`) y números guardados como texto.
+- Sumar las partidas repetidas y revisar que los parciales cuadren con el total.
+- Buscar el precio de cada partida y multiplicar por la cantidad.
+- Comparar con la entrega anterior para saber qué subió, qué bajó y qué cambió de costo.
+
+Eso toma **~2 horas por entrega** y es fácil equivocarse al copiar o dejar un cambio sin ver.
+
+## La solución
+
+| Función | Detalle |
+|---|---|
+| **Lectura de Excel y PDF** | Acepta hasta 10 archivos `.xlsx` o `.pdf` a la vez. Encuentra solo la fila de encabezados, aunque haya títulos encima y las columnas se llamen distinto. |
+| **Limpieza** | Unifica unidades (`m3`, `mt3`, `m³` → `m³`), convierte números escritos como texto y quita espacios y tildes sobrantes. Cada arreglo queda anotado. |
+| **Validaciones** | Avisa de partidas sin cantidad, cantidades negativas o en cero, unidades desconocidas y totales que no coinciden con la suma de sus parciales. |
+| **Consolidación** | Suma las partidas repetidas entre archivos y deja una sola lista. |
+| **Presupuesto** | Cruza cada partida con la lista de precios y calcula el costo directo (cantidad × precio unitario). |
+| **Comparación entre versiones** | Marca cada partida como nueva, eliminada, aumentó, disminuyó o sin cambio, con la diferencia de cantidad y de costo. |
+| **Historial** | Cada proceso queda guardado; se puede volver a abrir, descargar o comparar. |
+| **Excel de salida** | Libro con 5 hojas, formato y gráficos (ver abajo). |
+
+### Dónde está la automatización
+
+| Tarea | A mano | Automático |
+|---|---|---|
+| Juntar los archivos de cada especialidad | Abrir uno por uno y copiar | Se suben todos juntos |
+| Leer PDF | Transcribir las tablas | Se leen las tablas del PDF |
+| Unificar unidades y números | Corregir celda por celda | Se corrigen y se anota cada cambio |
+| Revisar errores | Depende de la atención de quien revisa | Cada problema sale en la hoja *Observaciones* con su archivo y fila |
+| Sumar partidas repetidas | Fórmulas y filtros | Consolidación automática |
+| Calcular el costo | Buscar precios y multiplicar | Cruce automático con la lista de precios |
+| Comparar con la entrega anterior | Revisar dos Excel lado a lado | Tabla de cambios con colores y gráfico |
+| Armar el informe | Dar formato y hacer gráficos | Excel con formato y gráficos |
+| **Tiempo por entrega** | **~2 horas** | **menos de 1 minuto** |
+
+**Impacto estimado:** de ~2 horas a menos de 1 minuto por entrega, sin errores de copia, y con los cambios entre versiones visibles al instante.
+
+### Qué se ve
+
+![Resultado del procesamiento](docs/capturas/resultado.png)
+
+![Comparación entre versiones](docs/capturas/comparacion.png)
+
+![Historial de versiones](docs/capturas/historial.png)
+
+### El Excel que se descarga
+
+| Hoja | Contenido |
+|---|---|
+| **Resumen** | Datos de la versión y totales, con 2 gráficos. |
+| **Presupuesto** | Cada partida con su cantidad, precio unitario y costo directo. |
+| **Metrado consolidado** | La lista final de partidas, ya sumadas, con el archivo de origen. |
+| **Observaciones** | Todo lo que el programa encontró, con colores por nivel (info, advertencia, error). |
+| **Comparación** | Solo si se comparó con otra versión: cambios por partida, con un gráfico. |
+
+### Ejemplo con los datos de prueba
+
+- **Revisión A:** 51 partidas consolidadas, costo directo **S/ 831,808.75**. Observaciones: 46 informativas, 2 advertencias y 2 errores.
+- **Revisión B comparada con A:** 1 partida nueva, 1 eliminada, 1 que aumentó (concreto en columnas, +12 m³) y 1 que disminuyó. El costo directo sube **S/ 5,731.60 (+0.69 %)**.
+
+## Arquitectura
+
+```
+┌──────────── web/ (Streamlit) ────────────┐
+│  Subir archivos, ver resultado,          │
+│  historial y comparación                 │
+└────────────────────┬─────────────────────┘
+                     │ HTTP (httpx)
+┌────────────────────▼─────────────────────┐        ┌────────── cli.py ──────────┐
+│  api/ (FastAPI + SQLAlchemy)             │        │  Comando de terminal:      │
+│  Rutas, límites, historial en base       │        │  carpeta → Excel           │
+│  (SQLite local / Postgres en Neon)       │        └─────────────┬──────────────┘
+└────────────────────┬─────────────────────┘                      │
+                     │ llama a                                    │ llama a
+┌────────────────────▼────────────────────────────────────────────▼──┐
+│  procesador/  (motor en Python puro, sin web)                      │
+│  lectura_excel · lectura_pdf · lectura_tabla · limpieza            │
+│  consolidacion · presupuesto · comparacion · salida_excel · pipeline│
+└────────────────────────────────────────────────────────────────────┘
+```
+
+- **Un solo motor.** La web y el comando de terminal usan el mismo código de `procesador/`, así que dan los mismos resultados.
+- **El motor no sabe de web ni de bases de datos.** Recibe los archivos como bytes y devuelve un resultado; por eso es fácil de probar.
+- **La web solo habla con la API** por HTTP.
+- **Rutas de la API:** `GET /salud`, `POST /procesar`, `POST /procesar-ejemplo`, `GET /versiones`, `GET /versiones/{id}`, `GET /versiones/{id}/excel`, `GET /comparar`. La documentación interactiva queda en `/docs`.
+- **Límites:** 5 MB por archivo, 10 archivos por proceso, solo `.xlsx` y `.pdf`, y como máximo 50 versiones de visitantes guardadas.
+
+## Stack
+
+Python 3.13 · pandas · openpyxl · pdfplumber · FastAPI · SQLAlchemy 2 · SQLite / PostgreSQL (psycopg 3) · Streamlit · httpx · pytest · fpdf2 (solo para generar los PDF de ejemplo)
+
+## Cómo usarlo en local
+
+Requisitos: Python 3.13.
+
+```bash
+# 1. Entorno virtual e instalación
+py -3.13 -m venv .venv
+.venv/Scripts/python -m pip install -r requirements-dev.txt
+
+# 2. Generar los archivos de ejemplo (carpeta datos_ejemplo/)
+.venv/Scripts/python scripts/generar_ejemplos.py
+
+# 3. Levantar la API  → http://localhost:8000/docs
+.venv/Scripts/python -m uvicorn api.main:app --port 8000
+
+# 4. En otra terminal, levantar la web  → http://localhost:8501
+.venv/Scripts/python -m streamlit run web/app.py
+
+# 5. Sin web: procesar una carpeta desde la terminal
+.venv/Scripts/python cli.py datos_ejemplo/rev_A --nombre "Rev A"
+
+# 6. Tests (120 en total)
+.venv/Scripts/python -m pytest -q
+```
+
+(En Mac o Linux, cambia `.venv/Scripts/python` por `.venv/bin/python`.)
+
+Sin configurar nada, la API guarda el historial en un archivo local `historial.db` (SQLite). La web busca la API en `http://localhost:8000`; se cambia con la variable `API_URL`.
+
+Opciones del comando de terminal:
+
+| Opción | Para qué sirve |
+|---|---|
+| `carpeta` | Carpeta con los `.xlsx` y `.pdf` de metrados (obligatorio). |
+| `--precios` | Excel con la lista de precios. Si no se da, usa la de ejemplo. |
+| `--salida` | Ruta del Excel de salida. Por defecto, la carpeta `salida/`. |
+| `--comparar-con` | Excel de salida de una versión anterior, para comparar. |
+| `--nombre` | Nombre de la versión. Por defecto, el nombre de la carpeta. |
+
+Ejemplo de comparación (rev B contra rev A):
+
+```bash
+.venv/Scripts/python cli.py datos_ejemplo/rev_A --nombre "Rev A" --salida salida/rev_A.xlsx
+.venv/Scripts/python cli.py datos_ejemplo/rev_B --nombre "Rev B" --comparar-con salida/rev_A.xlsx
+```
+
+## Formato de los archivos de entrada
+
+No hace falta un formato exacto. El programa busca la fila de encabezados en las primeras 20 filas, sin importar mayúsculas, tildes ni puntos finales.
+
+**Archivos de metrados (`.xlsx` o `.pdf`)** — una tabla por hoja (o por página en PDF) con estas columnas:
+
+| Dato | Nombres aceptados |
+|---|---|
+| Código | `Item`, `Código` |
+| Descripción | `Descripción`, `Partida` |
+| Unidad | `Und`, `Unidad` |
+| Cantidad | `Total`, `Metrado`, `Cantidad`, `Parcial` |
+
+- Debajo de una partida pueden ir filas de **detalle** (parciales por piso o por eje); el programa las suma y compara con el total.
+- La **especialidad** se toma de una fila `Especialidad: ...` sobre la tabla o, si no está, del nombre del archivo (`metrado_estructuras.xlsx` → "Estructuras").
+- Unidades reconocidas: `m³`, `m²`, `m`, `kg`, `und`, `glb`, `pto` (y variantes como `m3`, `mt2`, `ml`, `kgs`, `pza`, `gl`).
+- Las celdas con fórmula sin valor guardado se anotan como "sin cantidad" en lugar de romper el proceso. Un archivo dañado se anota como error y se siguen procesando los demás.
+
+**Lista de precios (`.xlsx`, opcional)** — columnas `Código` (o `Item`), `Descripción`, `Unidad` (o `Und`) y una columna que empiece con `Precio` (o `P.U.`). Si no se sube una, se usa la lista de ejemplo.
+
+## Cómo publicarlo
+
+El proyecto incluye `render.yaml`, que le dice a Render cómo crear los dos servicios (la API y la web). La base de datos del historial va en Neon (Postgres gratuito), porque el disco de Render gratuito se borra.
+
+1. **Sube el repositorio a GitHub.** Puede ser privado: Render puede leer repositorios privados una vez que conectes tu cuenta de GitHub.
+2. **Crea una cuenta gratuita en [Neon](https://neon.tech)** y un proyecto. Copia la cadena de conexión (empieza con `postgresql://…`).
+3. **Crea una cuenta gratuita en [Render](https://render.com)**, conecta GitHub y elige **New → Blueprint**. Selecciona el repositorio; Render lee `render.yaml` y propone los servicios `metrados-api` y `metrados-web`.
+4. **Pega las variables que pide Render:**
+   - `DATABASE_URL` de `metrados-api`: la cadena de conexión de Neon.
+   - `API_URL` de `metrados-web`: la dirección pública de la API, con la forma `https://metrados-api-xxxx.onrender.com`. La ves en el panel de Render, en el servicio `metrados-api`, cuando termine de crearse. (Render no permite rellenar este valor automáticamente con una dirección pública, por eso se pega a mano.) Si el servicio de la web ya arrancó, edita la variable en *Environment* y guarda.
+5. **Espera el despliegue**, abre la URL de `metrados-web` y pulsa **"Probar con archivos de ejemplo"**.
+6. **Ten paciencia la primera vez:** tarda 30–60 segundos, porque el plan gratuito "duerme" los servicios sin uso y hay que despertarlos.
+
+Después, copia la URL de la web en la línea **Demo** de este README. No subas nunca la cadena de Neon al repositorio: solo va en el panel de Render.
+
+## Limitaciones
+
+- **Sin OCR:** solo lee PDF con texto seleccionable, no PDF escaneados (imágenes).
+- **Solo costo directo:** no calcula gastos generales, utilidad ni IGV.
+- **Render gratuito "se duerme":** la primera visita tras un rato sin uso tarda 30–60 segundos.
+- **Historial limitado:** las versiones de visitantes se podan a 50 como máximo.
+- **No reemplaza la revisión del ingeniero:** señala problemas y cambios, pero la decisión es de la persona.
+
+## Datos ficticios
+
+Todos los datos son inventados: el proyecto "Edificio Multifamiliar Demo", sus partidas, cantidades y precios. No pertenecen a ninguna empresa ni obra real.
