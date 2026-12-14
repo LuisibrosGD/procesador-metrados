@@ -80,3 +80,25 @@ def test_sin_encabezado():
     assert precios == {}
     assert obs[0].mensaje == "Excel de precios sin encabezado reconocible"
     assert obs[0].nivel == "error"
+
+
+def test_precio_texto_con_coma_decimal_avisa():
+    precios, obs = leer_precios(_excel([
+        ["Código", "Descripción", "Unidad", "Precio"],
+        ["01.01", "Concreto", "m3", "12,50"],
+    ]))
+    assert precios["01.01"].precio_unitario == 12.5
+    assert len(obs) == 1
+    assert obs[0].nivel == "advertencia"
+    assert "12.50" in obs[0].mensaje
+
+
+def test_codigo_repetido_usa_el_ultimo():
+    precios, obs = leer_precios(_excel([
+        ["Código", "Descripción", "Unidad", "Precio"],
+        ["01.01", "Concreto", "m3", 10],
+        ["01.01", "Concreto", "m3", 20],
+    ]))
+    assert precios["01.01"].precio_unitario == 20.0
+    assert [o.nivel for o in obs] == ["advertencia"]
+    assert obs[0].mensaje == "Código 01.01 repetido en la lista de precios; se usa el último"

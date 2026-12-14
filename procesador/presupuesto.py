@@ -59,13 +59,21 @@ def leer_precios(archivo: ArchivoEntrada) -> tuple[dict[str, Precio], list[Obser
         if not codigo:
             continue
         crudo = celda(fila, c_pre)
-        valor, _ = convertir_numero(crudo)
+        valor, nivel = convertir_numero(crudo)
         if valor is None or valor < 0:
             motivo = "negativo" if valor is not None else "no numérico"
             obs.append(Observacion(
                 archivo.nombre, ubicacion, i + 1, codigo, "error",
                 f"Precio {motivo} ('{normalizar_texto(crudo)}'); se omite la fila"))
             continue
+        if nivel is not None:
+            obs.append(Observacion(
+                archivo.nombre, ubicacion, i + 1, codigo, nivel,
+                f"Precio '{normalizar_texto(crudo)}' leído desde texto como {valor:,.2f}"))
+        if codigo in precios:
+            obs.append(Observacion(
+                archivo.nombre, ubicacion, i + 1, codigo, "advertencia",
+                f"Código {codigo} repetido en la lista de precios; se usa el último"))
         unidad_txt = normalizar_texto(celda(fila, c_uni))
         unidad = normalizar_unidad(unidad_txt) or unidad_txt
         precios[codigo] = Precio(codigo, normalizar_texto(celda(fila, c_desc)), unidad, valor)
