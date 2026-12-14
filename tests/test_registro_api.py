@@ -329,11 +329,13 @@ def test_detalle_con_fila_vieja_invalida_no_da_500(cliente):
 
 
 @pytest.mark.parametrize("ruta", ["/borradores/99999999999", "/versiones/99999999999",
-                                  "/borradores/99999999999/excel"])
+                                  "/borradores/99999999999/excel",
+                                  "/versiones/99999999999/excel",
+                                  "/comparar?anterior=99999999999&nueva=1"])
 def test_ids_enormes_no_dan_500(cliente, ruta):
     r = cliente.get(ruta)
-    assert r.status_code in (404, 422)
-    assert "inválidos" in r.json()["detalle"] or "No existe" in r.json()["detalle"]
+    assert r.status_code == 422  # se rechaza antes de llegar a la base (en Postgres daría 500)
+    assert "inválidos" in r.json()["detalle"]
 
 
 def test_id_de_fila_enorme_no_da_500(cliente):

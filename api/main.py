@@ -17,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Iterator
 
-from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Query, Request, UploadFile
 from fastapi import Path as RutaPath
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
@@ -50,6 +50,9 @@ DESCRIPCION = (
 
 
 MAX_NOMBRE = 120
+MAX_ID = 2**31 - 1  # INTEGER de Postgres: un id mayor daría error en la base
+IdVersion = Annotated[int, RutaPath(ge=1, le=MAX_ID)]
+IdConsulta = Annotated[int, Query(ge=1, le=MAX_ID)]
 registro = logging.getLogger("api")
 
 
@@ -215,20 +218,20 @@ def crear_app(database_url: str | None = None) -> FastAPI:
     @app.get("/versiones/{version_id}", summary="Detalle de una versión",
              description="Devuelve en JSON el resumen, presupuesto, observaciones y comparación "
                          "de una versión del historial.")
-    def detalle(version_id: Annotated[int, RutaPath(ge=1, le=2**31 - 1)], s: Session = Depends(_sesion)) -> dict:
+    def detalle(version_id: IdVersion, s: Session = Depends(_sesion)) -> dict:
         return resultado_a_json(_version_o_404(s, version_id), version_id)
 
     @app.get("/versiones/{version_id}/excel", summary="Descargar el Excel de una versión",
              description="Regenera y descarga el libro Excel (con formato y gráficos) de la versión.",
              response_class=Response, responses={200: {"content": {TIPO_XLSX: {}}}})
-    def descargar_excel(version_id: int, s: Session = Depends(_sesion)) -> Response:
+    def descargar_excel(version_id: IdVersion, s: Session = Depends(_sesion)) -> Response:
         return _respuesta_excel(_version_o_404(s, version_id))
 
     @app.get("/comparar", summary="Comparar dos versiones",
              description="Compara la versión `nueva` contra la `anterior`. Devuelve JSON, o el "
                          "Excel de la versión nueva con la hoja Comparación si `formato=xlsx`.",
              response_class=Response, responses={200: {"content": {TIPO_XLSX: {}}}})
-    def comparar_versiones(anterior: int, nueva: int, formato: str = "json",
+    def comparar_versiones(anterior: IdConsulta, nueva: IdConsulta, formato: str = "json",
                            s: Session = Depends(_sesion)) -> Response:
         if formato not in ("json", "xlsx"):
             raise _error(400, "El formato debe ser json o xlsx")
