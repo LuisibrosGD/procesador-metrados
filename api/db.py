@@ -12,9 +12,11 @@ from sqlalchemy.pool import StaticPool
 
 from procesador.comparacion import comparar
 from procesador.modelos import Observacion, PartidaPresupuesto, Resultado
+from procesador.registro import FilaRegistro
 
 URL_POR_DEFECTO = "sqlite:///historial.db"
 ZONA = ZoneInfo("America/Lima")
+MAX_BORRADORES = 30  # borradores de visitantes; los de ejemplo no cuentan
 
 
 class Base(DeclarativeBase):
@@ -69,6 +71,35 @@ class ObservacionDB(Base):
     mensaje: Mapped[str] = mapped_column(Text)
 
     version: Mapped[VersionDB] = relationship(back_populates="observaciones")
+
+
+class BorradorDB(Base):
+    __tablename__ = "borradores"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(Text)
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    modificado: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    es_ejemplo: Mapped[bool] = mapped_column(default=False)
+
+    filas: Mapped[list[FilaRegistroDB]] = relationship(
+        back_populates="borrador", cascade="all, delete-orphan", order_by="FilaRegistroDB.id")
+
+
+class FilaRegistroDB(Base):
+    __tablename__ = "filas_registro"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    borrador_id: Mapped[int] = mapped_column(ForeignKey("borradores.id"), index=True)
+    codigo: Mapped[str] = mapped_column(Text)
+    elemento: Mapped[str] = mapped_column(Text)
+    veces: Mapped[float]
+    largo: Mapped[float | None]
+    ancho: Mapped[float | None]
+    alto: Mapped[float | None]
+    cantidad: Mapped[float | None]
+
+    borrador: Mapped[BorradorDB] = relationship(back_populates="filas")
 
 
 def normalizar_url(url: str | None) -> str:
@@ -159,3 +190,97 @@ def podar(s: Session, maximo: int = 50) -> int:
         s.delete(version)  # el cascade del ORM borra partidas y observaciones
     s.commit()
     return len(sobrantes)
+
+
+# ---------------------------------------------------------------- borradores del registro manual
+
+def _ahora() -> datetime:
+    return datetime.now(ZONA)
+
+
+def crear_borrador(s: Session, nombre: str, es_ejemplo: bool = False) -> int:
+    ahora = _ahora()
+    borrador = BorradorDB(nombre=nombre, creado=ahora, modificado=ahora, es_ejemplo=es_ejemplo)
+    s.add(borrador)
+    s.commit()
+    return borrador.id
+
+
+def listar_borradores(s: Session) -> list[dict]:
+    borradores = s.scalars(select(BorradorDB).order_by(BorradorDB.modificado.desc(),
+                                                       BorradorDB.id.desc()))
+    return [
+        {"id": b.id, "nombre": b.nombre, "n_filas": len(b.filas),
+         "modificado": _con_zona(b.modificado).isoformat(), "es_ejemplo": b.es_ejemplo}
+        for b in borradores
+    ]
+
+
+def obtener_borrador(s: Session, borrador_id: int) -> BorradorDB | None:
+    return s.get(BorradorDB, borrador_id)
+
+
+def _datos_fila(fila: FilaRegistro) -> dict:
+    return {"codigo": fila.codigo, "elemento": fila.elemento, "veces": fila.veces,
+            "largo": fila.largo, "ancho": fila.ancho, "alto": fila.alto,
+            "cantidad": fila.cantidad}
+
+
+def agregar_fila(s: Session, borrador_id: int, fila: FilaRegistro) -> int:
+    nueva = FilaRegistroDB(borrador_id=borrador_id, **_datos_fila(fila))
+    s.add(nueva)
+    s.get(BorradorDB, borrador_id).modificado = _ahora()
+    s.commit()
+    return nueva.id
+
+
+def _fila_de(s: Session, borrador_id: int, fila_id: int) -> FilaRegistroDB | None:
+    fila = s.get(FilaRegistroDB, fila_id)
+    return fila if fila is not None and fila.borrador_id == borrador_id else None
+
+
+def editar_fila(s: Session, borrador_id: int, fila_id: int, fila: FilaRegistro) -> bool:
+    actual = _fila_de(s, borrador_id, fila_id)
+    if actual is None:
+        return False
+    for campo, valor in _datos_fila(fila).items():
+        setattr(actual, campo, valor)
+    s.get(BorradorDB, borrador_id).modificado = _ahora()
+    s.commit()
+    return True
+
+
+def borrar_fila(s: Session, borrador_id: int, fila_id: int) -> bool:
+    actual = _fila_de(s, borrador_id, fila_id)
+    if actual is None:
+        return False
+    s.delete(actual)
+    s.get(BorradorDB, borrador_id).modificado = _ahora()
+    s.commit()
+    return True
+
+
+def borrar_borrador(s: Session, borrador_id: int) -> bool:
+    borrador = s.get(BorradorDB, borrador_id)
+    if borrador is None:
+        return False
+    s.delete(borrador)  # el cascade del ORM borra sus filas
+    s.commit()
+    return True
+
+
+def podar_borradores(s: Session, maximo: int | None = None) -> int:
+    """Borra los borradores de visitantes más antiguos que pasen el máximo."""
+    maximo = MAX_BORRADORES if maximo is None else maximo
+    ids = list(s.scalars(select(BorradorDB.id).where(BorradorDB.es_ejemplo.is_(False))
+                         .order_by(BorradorDB.modificado.desc(), BorradorDB.id.desc())))
+    sobrantes = ids[maximo:]
+    for borrador in s.scalars(select(BorradorDB).where(BorradorDB.id.in_(sobrantes))):
+        s.delete(borrador)
+    s.commit()
+    return len(sobrantes)
+
+
+def filas_de(b: BorradorDB) -> list[FilaRegistro]:
+    return [FilaRegistro(f.codigo, f.elemento, f.veces, f.largo, f.ancho, f.alto, f.cantidad)
+            for f in b.filas]

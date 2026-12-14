@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -25,11 +26,12 @@ from starlette.exceptions import HTTPException
 
 from api.db import (VersionDB, cargar_resultado, crear_motor, guardar_resultado,
                     listar_versiones, podar, sesion)
+from api.registro import crear_router
 from api.esquemas import comparacion_a_json, resultado_a_json
 from api.semilla import NOMBRE_A, sembrar
 from procesador.comparacion import comparar
 from procesador.limpieza import normalizar_texto
-from procesador.modelos import ArchivoEntrada, Resultado
+from procesador.modelos import ArchivoEntrada, FilaMetrado, Observacion, Resultado
 from procesador.pipeline import archivos_ejemplo, precios_ejemplo, procesar
 from procesador.salida_excel import escribir_excel, nombre_archivo_salida
 
@@ -113,12 +115,15 @@ def _leer_precios(precios: UploadFile | None) -> ArchivoEntrada:
 
 
 def _procesar_y_guardar(s: Session, archivos: list[ArchivoEntrada], precios: ArchivoEntrada,
-                        nombre: str, comparar_con: int | None) -> dict:
+                        nombre: str, comparar_con: int | None,
+                        filas_extra: tuple[list[FilaMetrado], list[Observacion]] | None = None,
+                        nombres_extra: list[str] | None = None) -> dict:
     anterior = None
     if comparar_con is not None:
         previo = _version_o_404(s, comparar_con)  # antes de procesar: si falla, no se guarda nada
         anterior = (previo.nombre, previo.partidas)
-    resultado = procesar(archivos, precios, nombre, anterior=anterior)
+    resultado = procesar(archivos, precios, nombre, anterior=anterior,
+                         filas_extra=filas_extra, nombres_extra=nombres_extra)
     version_id = guardar_resultado(s, resultado, comparado_con=comparar_con)
     podar(s)
     return resultado_a_json(resultado, version_id)
@@ -233,6 +238,7 @@ def crear_app(database_url: str | None = None) -> FastAPI:
             return _respuesta_excel(replace(actual, comparacion=comparacion))
         return JSONResponse(comparacion_a_json(comparacion))
 
+    app.include_router(crear_router(sys.modules[__name__]))
     return app
 
 
