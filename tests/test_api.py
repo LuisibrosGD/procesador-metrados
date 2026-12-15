@@ -244,3 +244,19 @@ def test_cors_en_error_interno(cliente_cors, monkeypatch):
     assert r.status_code == 500
     assert r.json() == {"detalle": "Error interno al procesar la solicitud"}
     assert r.headers["access-control-allow-origin"] == ORIGEN
+
+
+def _origen_permitido(monkeypatch, variable, origen):
+    monkeypatch.setenv("CORS_ORIGINS", variable)
+    with TestClient(crear_app("sqlite://")) as c:
+        return c.get("/salud", headers={"Origin": origen}).headers.get("access-control-allow-origin")
+
+
+def test_cors_tolera_barra_final(monkeypatch):
+    assert _origen_permitido(monkeypatch, f"{ORIGEN}/", ORIGEN) == ORIGEN
+
+
+@pytest.mark.parametrize("variable", ["", "  ", " , "])
+def test_cors_valor_vacio_usa_localhost(monkeypatch, variable):
+    local = "http://localhost:5173"
+    assert _origen_permitido(monkeypatch, variable, local) == local

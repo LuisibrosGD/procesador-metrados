@@ -79,8 +79,10 @@ def _leer_acotado(archivo: UploadFile, nombre: str) -> bytes:
 
 
 def _origenes_cors() -> list[str]:
-    valor = os.environ.get("CORS_ORIGINS", ORIGEN_LOCAL)
-    return [o.strip() for o in valor.split(",") if o.strip()]
+    valor = os.environ.get("CORS_ORIGINS", "")
+    # El navegador envía `Origin` sin barra final; una variable vacía cuenta como no definida.
+    origenes = [o.strip().rstrip("/") for o in valor.split(",") if o.strip()]
+    return origenes or [ORIGEN_LOCAL]
 
 
 def _respuesta_error_interno(exc: Exception) -> JSONResponse:
