@@ -1,23 +1,27 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { numero } from "../formato";
 import { medidasDe, parcialPrevio } from "../medidas";
 import type { FilaEntrada, PartidaCatalogo } from "../tipos";
-import BuscadorPartida from "./BuscadorPartida";
 import { entrada, ETIQUETAS, valores, type Textos } from "./camposFila";
+import SelectorPartida from "./SelectorPartida";
 
 const VACIA: Textos = { elemento: "", veces: "1" };
 export const REGLA = "m → largo; m² → largo × ancho; m³ → largo × ancho × alto; otras unidades → cantidad";
 
 interface Props {
   catalogo: PartidaCatalogo[];
+  /** Códigos ya usados en el borrador, del más reciente al más antiguo. */
+  recientes: string[];
   onAgregar: (fila: FilaEntrada) => Promise<void>;
 }
 
-export default function FilaNueva({ catalogo, onAgregar }: Props) {
+export default function FilaNueva({ catalogo, recientes, onAgregar }: Props) {
   const [codigo, setCodigo] = useState("");
   const [textos, setTextos] = useState<Textos>(VACIA);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const elemento = useRef<HTMLInputElement>(null);
+  const [enfocarElemento, setEnfocarElemento] = useState(false);
   const unidad = catalogo.find((p) => p.codigo === codigo)?.unidad ?? null;
   const parcial = unidad === null ? null : parcialPrevio(unidad, valores(unidad, textos));
 
@@ -27,7 +31,16 @@ export default function FilaNueva({ catalogo, onAgregar }: Props) {
     setCodigo(nuevo);
     setTextos({ elemento: textos.elemento, veces: textos.veces }); // las medidas eran de otra unidad
     setError("");
+    setEnfocarElemento(true);
   }
+
+  // Tras elegir una partida, el cursor salta a "Elemento" para seguir escribiendo.
+  useEffect(() => {
+    if (enfocarElemento && elemento.current) {
+      elemento.current.focus();
+      setEnfocarElemento(false);
+    }
+  }, [enfocarElemento, codigo]);
 
   async function agregar(e: FormEvent) {
     e.preventDefault();
@@ -48,7 +61,7 @@ export default function FilaNueva({ catalogo, onAgregar }: Props) {
     <form className="panel bloque" aria-label="Agregar una fila" onSubmit={agregar} noValidate>
       <h3 className="panel__titulo">Agregar una fila</h3>
       <p className="tenue">{REGLA}.</p>
-      <BuscadorPartida catalogo={catalogo} codigo={codigo} onElegir={elegir} />
+      <SelectorPartida catalogo={catalogo} codigo={codigo} recientes={recientes} onElegir={elegir} />
       {unidad === null ? (
         <p className="tenue">Elija una partida para escribir sus medidas.</p>
       ) : (
@@ -56,6 +69,7 @@ export default function FilaNueva({ catalogo, onAgregar }: Props) {
           <label className="campo medidas__elemento">
             Elemento
             <input
+              ref={elemento}
               type="text"
               maxLength={200}
               placeholder="Zapata Z-1"

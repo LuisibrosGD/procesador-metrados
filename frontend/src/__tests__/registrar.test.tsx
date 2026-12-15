@@ -55,8 +55,14 @@ const elegirEjemplo = async () => {
   await screen.findByRole("heading", { name: "Ejemplo de registro", level: 2 });
 };
 const nueva = () => within(screen.getByRole("form", { name: "Agregar una fila" }));
-const elegirPartida = (codigo: string) =>
-  userEvent.selectOptions(nueva().getByLabelText("Partida"), codigo);
+const ventana = () => within(screen.getByRole("dialog", { name: "Elegir partida" }));
+const opciones = () => ventana().queryAllByRole("option").map((o) => o.getAttribute("data-codigo"));
+const abrirSelector = () => userEvent.click(nueva().getByRole("button", { name: /partida/i }));
+const elegirPartida = async (codigo: string) => {
+  await abrirSelector();
+  const opcion = ventana().getAllByRole("option").find((o) => o.getAttribute("data-codigo") === codigo);
+  await userEvent.click(opcion!);
+};
 const escribir = async (etiqueta: string, texto: string) => {
   const campo = nueva().getByLabelText(etiqueta);
   await userEvent.clear(campo);
@@ -167,24 +173,67 @@ describe("Registrar: tabla y subtotales", () => {
 });
 
 describe("Registrar: fila nueva", () => {
-  it("agrupa las partidas por especialidad y filtra por código o descripción", async () => {
+  it("abre una ventana con las partidas agrupadas por especialidad", async () => {
     await abrir();
-    const lista = nueva().getByLabelText("Partida");
-    const grupos = () => [...lista.querySelectorAll("optgroup")].map((g) => g.label);
-    expect(grupos()).toEqual(["Estructuras", "Arquitectura", "Instalaciones"]);
-    await userEvent.type(nueva().getByLabelText("Buscar partida"), "fria");
-    expect(grupos()).toEqual(["Instalaciones"]);
-    await userEvent.clear(nueva().getByLabelText("Buscar partida"));
-    await userEvent.type(nueva().getByLabelText("Buscar partida"), "05.0");
-    expect(within(lista).getAllByRole("option")).toHaveLength(1);
+    await abrirSelector();
+    const grupos = ventana().getAllByRole("group").map((g) => g.getAttribute("aria-label"));
+    expect(grupos).toEqual(["Usadas en este borrador", "Estructuras", "Arquitectura", "Instalaciones"]);
+    expect(ventana().getByText("4 de 4 partidas")).toBeInTheDocument();
+    expect(ventana().getByRole("combobox", { name: "Buscar partida" })).toHaveFocus();
   });
 
-  it("no deja marcada ninguna partida antes de elegirla, para poder hacer clic en la primera", async () => {
+  it("busca por palabras sueltas, sin tildes, y resalta lo encontrado", async () => {
     await abrir();
-    const lista = nueva().getByLabelText<HTMLSelectElement>("Partida");
-    expect(lista.selectedIndex).toBe(-1);
-    await userEvent.type(nueva().getByLabelText("Buscar partida"), "zapatas");
-    expect(lista.selectedIndex).toBe(-1);
+    await abrirSelector();
+    const buscador = ventana().getByRole("combobox", { name: "Buscar partida" });
+    await userEvent.type(buscador, "concreto zap");
+    expect(opciones()).toEqual(["01.03"]);
+    expect(ventana().getByRole("option").querySelectorAll("mark")).toHaveLength(2);
+    await userEvent.clear(buscador);
+    await userEvent.type(buscador, "fria");
+    expect(opciones()).toEqual(["10.01"]);
+    await userEvent.clear(buscador);
+    await userEvent.type(buscador, "05.0");
+    expect(opciones()).toEqual(["05.01"]);
+    await userEvent.clear(buscador);
+    await userEvent.type(buscador, "techo");
+    expect(opciones()).toEqual([]);
+    expect(ventana().getByText("No hay partidas que coincidan con «techo»")).toBeInTheDocument();
+  });
+
+  it("filtra por especialidad con los botones", async () => {
+    await abrir();
+    await abrirSelector();
+    await userEvent.click(ventana().getByRole("button", { name: "Arquitectura" }));
+    expect(ventana().getByRole("button", { name: "Arquitectura" })).toHaveAttribute("aria-pressed", "true");
+    expect(opciones()).toEqual(["05.01"]);
+  });
+
+  it("se maneja con el teclado y al elegir pasa el foco a Elemento", async () => {
+    await abrir();
+    await abrirSelector();
+    await userEvent.type(ventana().getByRole("combobox"), "zapatas");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(nueva().getByText(/01\.04/)).toBeInTheDocument();
+    expect(nueva().getByLabelText("Cantidad")).toBeInTheDocument();
+    expect(nueva().getByLabelText("Elemento")).toHaveFocus();
+    expect(nueva().getByRole("button", { name: "Cambiar partida" })).toBeInTheDocument();
+  });
+
+  it("Esc cierra la ventana sin elegir y devuelve el foco al botón", async () => {
+    await abrir();
+    await abrirSelector();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(nueva().getByRole("button", { name: "Elegir partida" })).toHaveFocus();
+    expect(nueva().queryByLabelText("Elemento")).not.toBeInTheDocument();
+  });
+
+  it("Ctrl+K abre la ventana", async () => {
+    await abrir();
+    await userEvent.keyboard("{Control>}k{/Control}");
+    expect(screen.getByRole("dialog", { name: "Elegir partida" })).toBeInTheDocument();
   });
 
   it("pide largo, ancho y alto en m³ y muestra el parcial mientras se escribe", async () => {

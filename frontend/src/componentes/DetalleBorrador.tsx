@@ -83,6 +83,7 @@ export default function DetalleBorrador({ borrador: b, catalogo, onCambio, onBor
       {!b.es_ejemplo && (
         <FilaNueva
           catalogo={catalogo}
+          recientes={[...b.filas].sort((x, y) => y.id - x.id).map((f) => f.codigo)}
           onAgregar={async (fila) => {
             await api.agregarFila(b.id, fila);
             await onCambio();
