@@ -383,3 +383,41 @@ h1, h2, h3, p { margin: 0; }
 .acciones { display: inline-flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
 .descarga { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .insignia--junto { margin-left: 8px; }
+
+/* ---------- registro manual ---------- */
+
+.registro { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: start; gap: 16px; }
+@media (max-width: 1100px) { .registro { grid-template-columns: minmax(0, 1fr); } }
+
+.borradores { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.borradores__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--linea);
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: var(--tinta);
+  font: 14px var(--fuente);
+  text-align: left;
+  cursor: pointer;
+}
+.borradores__item:hover { background: var(--petroleo-100); }
+.borradores__item[aria-current="true"] { border-left-color: var(--accion); background: var(--petroleo-100); }
+.borradores__nombre { flex-basis: 100%; font-weight: 600; overflow-wrap: anywhere; }
+
+/* once columnas y las acciones deben caber a 1280 px */
+.tabla--registro { font-size: 12px; }
+.tabla--registro th, .tabla--registro td { padding-inline: 4px; }
+.tabla--registro input { min-width: 48px; padding-inline: 3px; }
+.acciones--fila { flex-direction: column; align-items: stretch; gap: 3px; }
+
+.campo select[size] { padding: 4px; }
+.campo input[aria-invalid="true"] { border-color: var(--error); }
+.medidas { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
+.medidas__elemento { grid-column: span 2; }
+.fila-nueva__pie { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }

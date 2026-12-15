@@ -29,3 +29,9 @@ export function fecha(iso: string): string {
   const [, anio, mes, dia, hora] = partes;
   return `${dia}/${mes}/${anio} ${hora}`;
 }
+
+/** Medidas del registro: dos decimales, o tres si los tiene (0.125 no se redondea a 0.13). */
+export function medida(v: Valor): string {
+  if (v === null || v === undefined) return "";
+  return numero(v, Math.abs(v * 100 - Math.round(v * 100)) < 1e-7 ? 2 : 3);
+}
