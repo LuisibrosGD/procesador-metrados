@@ -129,6 +129,9 @@ export const procesarEjemplo = () => pedirJson<Resultado>("/procesar-ejemplo", {
 export const versiones = () => pedirJson<Version[]>("/versiones");
 export const version = (id: number) => pedirJson<Resultado>(`/versiones/${id}`);
 export const excelVersion = (id: number) => pedirExcel(`/versiones/${id}/excel`);
+export async function borrarVersion(id: number): Promise<void> {
+  await pedir(`/versiones/${id}`, { method: "DELETE" });
+}
 
 const rutaComparar = (anterior: number, nueva: number) =>
   `/comparar?anterior=${anterior}&nueva=${nueva}`;

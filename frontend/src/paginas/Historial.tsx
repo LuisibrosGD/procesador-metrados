@@ -13,24 +13,25 @@ const EJEMPLO_A = "Entrega 1 – planos rev. A";
 const EJEMPLO_B = "Entrega 2 – planos rev. B";
 
 export default function Historial() {
-  const { versiones, error } = useVersiones();
+  const { versiones, error, recargar } = useVersiones();
 
   return (
     <>
       <h1 className="titulo-pagina">Historial de versiones</h1>
-      {error && (
-        <Aviso tipo="error">{error}</Aviso>
-      )}
+      {error && <Aviso tipo="error">{error}</Aviso>}
       {!versiones && !error && <p role="status">Cargando el historial…</p>}
       {versiones && versiones.length === 0 && <p>Todavía no hay versiones guardadas.</p>}
-      {versiones && versiones.length > 0 && <Contenido versiones={versiones} />}
+      {versiones && versiones.length > 0 && <Contenido versiones={versiones} onBorrada={recargar} />}
     </>
   );
 }
 
-function Contenido({ versiones }: { versiones: Version[] }) {
+function Contenido({ versiones, onBorrada }: { versiones: Version[]; onBorrada: () => void }) {
   const [detalle, setDetalle] = useState<Resultado>();
   const [errorDetalle, setErrorDetalle] = useState("");
+  const [confirmando, setConfirmando] = useState<number>();
+  const [borrando, setBorrando] = useState(false);
+  const [aviso, setAviso] = useState("");
   const pedido = useRef(0); // descarta respuestas de clics anteriores
 
   // Estable entre renders, para desplazarse solo cuando aparece una versión.
@@ -48,8 +49,33 @@ function Contenido({ versiones }: { versiones: Version[] }) {
     }
   }
 
+  async function borrar(v: Version) {
+    setBorrando(true);
+    setErrorDetalle("");
+    setAviso("");
+    try {
+      await api.borrarVersion(v.id);
+      if (detalle?.id === v.id) {
+        pedido.current++;
+        setDetalle(undefined);
+      }
+      setAviso(`Se borró «${v.nombre}»`);
+      onBorrada();
+    } catch (e) {
+      setErrorDetalle((e as Error).message);
+    } finally {
+      setConfirmando(undefined);
+      setBorrando(false);
+    }
+  }
+
   return (
     <>
+      {aviso && (
+        <p role="status" className="tenue">
+          {aviso}
+        </p>
+      )}
       <div className="tabla-marco">
         <table className="tabla">
           <thead>
@@ -72,22 +98,57 @@ function Contenido({ versiones }: { versiones: Version[] }) {
                 <td className="num">{v.n_partidas}</td>
                 <td className="num">{soles(v.costo_total)}</td>
                 <td>
-                  <span className="acciones">
-                    <button
-                      type="button"
-                      className="boton boton--secundario boton--pequeno"
-                      aria-label={`Ver ${v.nombre}`}
-                      onClick={() => void ver(v.id)}
-                    >
-                      Ver
-                    </button>
-                    <BotonDescarga
-                      texto="Excel"
-                      etiqueta={`Excel de ${v.nombre}`}
-                      className="boton boton--secundario boton--pequeno"
-                      obtener={() => api.excelVersion(v.id)}
-                    />
-                  </span>
+                  {confirmando === v.id ? (
+                    <span className="acciones">
+                      <span>¿Borrar «{v.nombre}»?</span>
+                      <button
+                        type="button"
+                        className="boton boton--peligro boton--pequeno"
+                        disabled={borrando}
+                        onClick={() => void borrar(v)}
+                      >
+                        Sí, borrar
+                      </button>
+                      <button
+                        type="button"
+                        className="boton boton--secundario boton--pequeno"
+                        disabled={borrando}
+                        onClick={() => setConfirmando(undefined)}
+                      >
+                        Cancelar
+                      </button>
+                    </span>
+                  ) : (
+                    <span className="acciones">
+                      <button
+                        type="button"
+                        className="boton boton--secundario boton--pequeno"
+                        aria-label={`Ver ${v.nombre}`}
+                        onClick={() => void ver(v.id)}
+                      >
+                        Ver
+                      </button>
+                      <BotonDescarga
+                        texto="Excel"
+                        etiqueta={`Excel de ${v.nombre}`}
+                        className="boton boton--secundario boton--pequeno"
+                        obtener={() => api.excelVersion(v.id)}
+                      />
+                      {!v.es_ejemplo && (
+                        <button
+                          type="button"
+                          className="boton boton--peligro boton--pequeno"
+                          aria-label={`Borrar ${v.nombre}`}
+                          onClick={() => {
+                            setAviso("");
+                            setConfirmando(v.id);
+                          }}
+                        >
+                          Borrar
+                        </button>
+                      )}
+                    </span>
+                  )}
                 </td>
               </tr>
             ))}
@@ -95,11 +156,9 @@ function Contenido({ versiones }: { versiones: Version[] }) {
         </table>
       </div>
 
-      {versiones.length > 1 && <Comparador versiones={versiones} />}
+      {versiones.length > 1 && <Comparador key={versiones.map((v) => v.id).join(",")} versiones={versiones} />}
 
-      {errorDetalle && (
-        <Aviso tipo="error">{errorDetalle}</Aviso>
-      )}
+      {errorDetalle && <Aviso tipo="error">{errorDetalle}</Aviso>}
       {detalle && (
         <div ref={mostrar} key={detalle.id}>
           <VistaResultado resultado={detalle} />
@@ -147,8 +206,18 @@ function Comparador({ versiones }: { versiones: Version[] }) {
     <section className="panel bloque">
       <h2 className="panel__titulo">Comparar versiones</h2>
       <div className="campos">
-        <SelectorVersion etiqueta="Versión A (anterior)" versiones={versiones} valor={a} onCambio={(id) => elegir(setA, id)} />
-        <SelectorVersion etiqueta="Versión B (nueva)" versiones={versiones} valor={b} onCambio={(id) => elegir(setB, id)} />
+        <SelectorVersion
+          etiqueta="Versión A (anterior)"
+          versiones={versiones}
+          valor={a}
+          onCambio={(id) => elegir(setA, id)}
+        />
+        <SelectorVersion
+          etiqueta="Versión B (nueva)"
+          versiones={versiones}
+          valor={b}
+          onCambio={(id) => elegir(setB, id)}
+        />
       </div>
       <div className="acciones">
         <button type="button" className="boton boton--primario" disabled={ocupado} onClick={() => void comparar()}>
@@ -163,9 +232,7 @@ function Comparador({ versiones }: { versiones: Version[] }) {
           />
         )}
       </div>
-      {error && (
-        <Aviso tipo="error">{error}</Aviso>
-      )}
+      {error && <Aviso tipo="error">{error}</Aviso>}
       {comparacion && <TablaComparacion comparacion={comparacion} />}
     </section>
   );

@@ -181,6 +181,18 @@ def cargar_resultado(s: Session, version_id: int) -> Resultado | None:
     )
 
 
+def borrar_version(s: Session, version_id: int) -> bool:
+    """Borra una versión; las que se comparaban con ella quedan sin comparación."""
+    version = s.get(VersionDB, version_id)
+    if version is None:
+        return False
+    for v in s.scalars(select(VersionDB).where(VersionDB.comparado_con == version_id)):
+        v.comparado_con = None
+    s.delete(version)  # el cascade del ORM borra partidas y observaciones
+    s.commit()
+    return True
+
+
 def podar(s: Session, maximo: int = 50) -> int:
     """Borra las versiones de visitantes más antiguas que pasen el máximo."""
     ids = list(s.scalars(select(VersionDB.id).where(VersionDB.es_ejemplo.is_(False))

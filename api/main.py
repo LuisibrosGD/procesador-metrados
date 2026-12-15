@@ -27,7 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
 
-from api.db import (VersionDB, cargar_resultado, crear_motor, guardar_resultado,
+from api.db import (VersionDB, borrar_version, cargar_resultado, crear_motor, guardar_resultado,
                     listar_versiones, podar, sesion)
 from api.registro import crear_router
 from api.esquemas import comparacion_a_json, resultado_a_json
@@ -247,6 +247,17 @@ def crear_app(database_url: str | None = None) -> FastAPI:
                          "de una versión del historial.")
     def detalle(version_id: IdVersion, s: Session = Depends(_sesion)) -> dict:
         return resultado_a_json(_version_o_404(s, version_id), version_id)
+
+    @app.delete("/versiones/{version_id}", status_code=204, summary="Borrar una versión",
+                description="Borra una versión del historial. Las versiones de ejemplo no se borran.")
+    def borrar(version_id: IdVersion, s: Session = Depends(_sesion)) -> Response:
+        v = s.get(VersionDB, version_id)
+        if v is None:
+            raise _error(404, f"No existe la versión {version_id}")
+        if v.es_ejemplo:
+            raise _error(400, "Las versiones de ejemplo no se pueden borrar")
+        borrar_version(s, version_id)
+        return Response(status_code=204)
 
     @app.get("/versiones/{version_id}/excel", summary="Descargar el Excel de una versión",
              description="Regenera y descarga el libro Excel (con formato y gráficos) de la versión.",

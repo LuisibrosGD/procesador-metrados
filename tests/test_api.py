@@ -260,3 +260,27 @@ def test_cors_tolera_barra_final(monkeypatch):
 def test_cors_valor_vacio_usa_localhost(monkeypatch, variable):
     local = "http://localhost:5173"
     assert _origen_permitido(monkeypatch, variable, local) == local
+
+
+def test_borrar_version(cliente):
+    id_a = next(v["id"] for v in cliente.get("/versiones").json() if v["nombre"] == NOMBRE_A)
+    nueva = cliente.post("/procesar", files=_subir(archivos_ejemplo("B")),
+                         data={"nombre": "Prueba", "comparar_con": str(id_a)}).json()["id"]
+    otra = cliente.post("/procesar", files=_subir(archivos_ejemplo("B")),
+                        data={"nombre": "Otra", "comparar_con": str(nueva)}).json()["id"]
+    assert cliente.delete(f"/versiones/{nueva}").status_code == 204
+    assert cliente.get(f"/versiones/{nueva}").status_code == 404
+    assert nueva not in {v["id"] for v in cliente.get("/versiones").json()}
+    # La versión que se comparaba con la borrada sigue abriéndose, ya sin comparación.
+    detalle = cliente.get(f"/versiones/{otra}")
+    assert detalle.status_code == 200 and detalle.json()["comparacion"] is None
+    r = cliente.delete(f"/versiones/{nueva}")
+    assert r.status_code == 404 and "No existe la versión" in r.json()["detalle"]
+
+
+def test_versiones_de_ejemplo_no_se_borran(cliente):
+    id_a = next(v["id"] for v in cliente.get("/versiones").json() if v["nombre"] == NOMBRE_A)
+    r = cliente.delete(f"/versiones/{id_a}")
+    assert r.status_code == 400
+    assert r.json()["detalle"] == "Las versiones de ejemplo no se pueden borrar"
+    assert cliente.get(f"/versiones/{id_a}").status_code == 200
