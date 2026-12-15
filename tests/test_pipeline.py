@@ -58,3 +58,17 @@ def test_extension_en_mayusculas():
              for a in archivos_ejemplo("A")]
     r = procesar(mayus, precios_ejemplo(), "mayúsculas")
     assert r.n_partidas == _procesar_A().n_partidas
+
+
+def test_resumen_de_la_app_no_se_suma():
+    from procesador.salida_excel import escribir_excel
+
+    b = procesar(archivos_ejemplo("B"), precios_ejemplo(), "rev B")
+    resumen = ArchivoEntrada("resumen_rev-b.xlsx", escribir_excel(b))
+    r = procesar([*archivos_ejemplo("B"), resumen], precios_ejemplo(), "con resumen")
+    assert r.costo_total == pytest.approx(b.costo_total)
+    assert {p.especialidad for p in r.partidas} == {p.especialidad for p in b.partidas}
+    errores = [o for o in r.observaciones
+               if o.nivel == "error" and o.archivo == "resumen_rev-b.xlsx"]
+    assert len(errores) == 1
+    assert "resumen generado por esta app" in errores[0].mensaje
