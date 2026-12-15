@@ -12,15 +12,21 @@ services:
         value: 3.13.3
       - key: DATABASE_URL
         sync: false # se pega a mano: la cadena de conexión de Neon (postgresql://...)
+      - key: CORS_ORIGINS
+        sync: false # se pega a mano: la URL pública de metrados-web (https://metrados-web-xxxx.onrender.com)
 
   - type: web
     name: metrados-web
-    runtime: python
-    plan: free
-    buildCommand: pip install -r requirements.txt
-    startCommand: streamlit run web/app.py --server.port $PORT --server.address 0.0.0.0
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.13.3
-      - key: API_URL
+      - key: NODE_VERSION
+        value: 22.19.0 # Vite 8 necesita Node 22.12 o superior
+      - key: VITE_API_URL
         sync: false # se pega a mano: la URL pública de metrados-api (https://metrados-api-xxxx.onrender.com)
+    routes:
+      - type: rewrite # que recargar /registrar o /historial no dé 404
+        source: /*
+        destination: /index.html

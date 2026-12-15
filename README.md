@@ -1,6 +1,6 @@
-# Procesador de Metrados — Python + FastAPI + Streamlit
+# Procesador de Metrados — Python + FastAPI + React
 
-Una herramienta para la oficina técnica de una obra: recibe los **metrados** que entregan las especialidades (en Excel y PDF) o que se **registran a mano** en la misma página, los limpia, los revisa, los suma, calcula el **presupuesto** y muestra qué cambió respecto a la entrega anterior. El resultado sale como un Excel con formato y gráficos, listo para revisar.
+Una herramienta para la oficina técnica de una obra: recibe los **metrados** que entregan las especialidades (en Excel y PDF) o que se **registran a mano** en la misma web, los limpia, los revisa, los suma, calcula el **presupuesto** y muestra qué cambió respecto a la entrega anterior. El resultado sale como un Excel con formato y gráficos, listo para revisar.
 
 > **Demo:** (se agrega al publicar en Render)
 >
@@ -35,7 +35,7 @@ Eso toma **~2 horas por entrega** y es fácil equivocarse al copiar o dejar un c
 | **Consolidación** | Suma las partidas repetidas entre archivos y deja una sola lista. |
 | **Presupuesto** | Cruza cada partida con la lista de precios y calcula el costo directo (cantidad × precio unitario). |
 | **Comparación entre versiones** | Marca cada partida como nueva, eliminada, aumentó, disminuyó o sin cambio, con la diferencia de cantidad y de costo. |
-| **Registro manual** | Pestaña *Registrar metrado*: se elige la partida de un catálogo y se anotan elemento, N° de veces y medidas; el programa calcula el parcial según la unidad (m → largo, m² → largo × ancho, m³ → largo × ancho × alto, otras → cantidad). El trabajo se guarda como borrador, se procesa con el mismo motor (solo o junto con Excel/PDF) y se exporta a un Excel en el mismo formato que el programa lee. |
+| **Registro manual** | Sección *Registrar metrado*: se elige la partida de un catálogo y se anotan elemento, N° de veces y medidas; el programa calcula el parcial según la unidad (m → largo, m² → largo × ancho, m³ → largo × ancho × alto, otras → cantidad). El trabajo se guarda como borrador, se procesa con el mismo motor (solo o junto con Excel/PDF) y se exporta a un Excel en el mismo formato que el programa lee. |
 | **Historial** | Cada proceso queda guardado; se puede volver a abrir, descargar o comparar. |
 | **Excel de salida** | Libro con 5 hojas, formato y gráficos (ver abajo). |
 
@@ -84,11 +84,12 @@ Eso toma **~2 horas por entrega** y es fácil equivocarse al copiar o dejar un c
 ## Arquitectura
 
 ```
-┌──────────── web/ (Streamlit) ────────────┐
-│  Subir archivos, registrar metrado,      │
-│  ver resultado, historial y comparación  │
+┌──── frontend/ (React + TypeScript) ──────┐
+│  Sitio estático: subir archivos,         │
+│  registrar metrado, ver resultado,       │
+│  historial y comparación                 │
 └────────────────────┬─────────────────────┘
-                     │ HTTP (httpx)
+                     │ HTTP (fetch, con CORS)
 ┌────────────────────▼─────────────────────┐        ┌────────── cli.py ──────────┐
 │  api/ (FastAPI + SQLAlchemy)             │        │  Comando de terminal:      │
 │  Rutas, límites, historial en base       │        │  carpeta → Excel           │
@@ -103,19 +104,21 @@ Eso toma **~2 horas por entrega** y es fácil equivocarse al copiar o dejar un c
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Un solo motor.** La web y el comando de terminal usan el mismo código de `procesador/`, así que dan los mismos resultados.
+- **Un solo motor.** La API y el comando de terminal usan el mismo código de `procesador/`, así que dan los mismos resultados.
 - **El motor no sabe de web ni de bases de datos.** Recibe los archivos como bytes y devuelve un resultado; por eso es fácil de probar.
-- **La web solo habla con la API** por HTTP.
+- **La interfaz solo habla con la API** por HTTP y no calcula valores oficiales: el parcial que se ve al escribir es una vista previa; el que vale es el que devuelve la API.
+- **CORS:** la API solo responde a las direcciones web indicadas en `CORS_ORIGINS` (por defecto, `http://localhost:5173`).
 - **Rutas de la API:** `GET /salud`, `POST /procesar`, `POST /procesar-ejemplo`, `GET /versiones`, `GET /versiones/{id}`, `GET /versiones/{id}/excel`, `GET /comparar`; y para el registro manual: `GET /catalogo`, `GET|POST /borradores`, `GET|DELETE /borradores/{id}`, `POST /borradores/{id}/filas`, `PUT|DELETE /borradores/{id}/filas/{fila_id}`, `GET /borradores/{id}/excel`, `POST /borradores/{id}/procesar`. La documentación interactiva queda en `/docs`.
 - **Límites:** 5 MB por archivo, 10 archivos por proceso, solo `.xlsx` y `.pdf`, y como máximo 50 versiones de visitantes guardadas. En el registro manual: 200 filas por borrador, 30 borradores de visitantes y elemento de hasta 200 caracteres; el borrador de ejemplo es de solo lectura.
 
 ## Stack
 
-Python 3.13 · pandas · openpyxl · pdfplumber · FastAPI · SQLAlchemy 2 · SQLite / PostgreSQL (psycopg 3) · Streamlit · httpx · pytest · fpdf2 (solo para generar los PDF de ejemplo)
+- **Interfaz:** TypeScript · React 18 · Vite · React Router · Recharts · CSS propio (sin librería de componentes) · Vitest · React Testing Library
+- **Motor y API:** Python 3.13 · pandas · openpyxl · pdfplumber · FastAPI · SQLAlchemy 2 · SQLite / PostgreSQL (psycopg 3) · pytest · httpx (en los tests) · fpdf2 (solo para generar los PDF de ejemplo)
 
 ## Cómo usarlo en local
 
-Requisitos: Python 3.13.
+Requisitos: Python 3.13 y Node.js 22.12 o superior.
 
 ```bash
 # 1. Entorno virtual e instalación
@@ -128,21 +131,32 @@ py -3.13 -m venv .venv
 # 3. Levantar la API  → http://localhost:8000/docs
 .venv/Scripts/python -m uvicorn api.main:app --port 8000
 
-# 4. En otra terminal, levantar la web  → http://localhost:8501
-.venv/Scripts/python -m streamlit run web/app.py
+# 4. En otra terminal, levantar la web  → http://localhost:5173
+cd frontend && npm install && npm run dev
 
 # 5. Sin web: procesar una carpeta desde la terminal
 .venv/Scripts/python cli.py datos_ejemplo/rev_A --nombre "Rev A"
-
-# 6. Tests (más de 100 pruebas automáticas)
-.venv/Scripts/python -m pytest -q
 ```
 
 (En Mac o Linux, cambia `.venv/Scripts/python` por `.venv/bin/python`.)
 
-Sin configurar nada, la API guarda el historial en un archivo local `historial.db` (SQLite). La web busca la API en `http://localhost:8000`; se cambia con la variable `API_URL`.
+Sin configurar nada, la API guarda el historial en un archivo local `historial.db` (SQLite) y la web busca la API en `http://localhost:8000`. Para usar otra dirección, copia `frontend/.env.example` como `frontend/.env` y cambia `VITE_API_URL`.
 
-Opciones del comando de terminal:
+### Tests
+
+Hay 324 pruebas automáticas: 211 del motor y la API, y 113 de la interfaz.
+
+```bash
+.venv/Scripts/python -m pytest -q
+```
+
+```bash
+cd frontend && npm run test && npm run build
+```
+
+### Comando de terminal
+
+Opciones:
 
 | Opción | Para qué sirve |
 |---|---|
@@ -181,16 +195,15 @@ No hace falta un formato exacto. El programa busca la fila de encabezados en las
 
 ## Cómo publicarlo
 
-El proyecto incluye `render.yaml`, que le dice a Render cómo crear los dos servicios (la API y la web). La base de datos del historial va en Neon (Postgres gratuito), porque el disco de Render gratuito se borra.
+El proyecto incluye `render.yaml`, que le dice a Render cómo crear los dos servicios: `metrados-api` (la API en Python) y `metrados-web` (la interfaz, como **sitio estático**). La base de datos del historial va en Neon (Postgres gratuito), porque el disco de Render gratuito se borra.
 
 1. **Sube el repositorio a GitHub.** Puede ser privado: Render puede leer repositorios privados una vez que conectes tu cuenta de GitHub.
 2. **Crea una cuenta gratuita en [Neon](https://neon.tech)** y un proyecto. Copia la cadena de conexión (empieza con `postgresql://…`).
-3. **Crea una cuenta gratuita en [Render](https://render.com)**, conecta GitHub y elige **New → Blueprint**. Selecciona el repositorio; Render lee `render.yaml` y propone los servicios `metrados-api` y `metrados-web`.
-4. **Pega las variables que pide Render:**
-   - `DATABASE_URL` de `metrados-api`: la cadena de conexión de Neon.
-   - `API_URL` de `metrados-web`: la dirección pública de la API, con la forma `https://metrados-api-xxxx.onrender.com`. La ves en el panel de Render, en el servicio `metrados-api`, cuando termine de crearse. (Render no permite rellenar este valor automáticamente con una dirección pública, por eso se pega a mano.) Si el servicio de la web ya arrancó, edita la variable en *Environment* y guarda.
-5. **Espera el despliegue**, abre la URL de `metrados-web` y pulsa **"Probar con archivos de ejemplo"**.
-6. **Ten paciencia la primera vez:** tarda 30–60 segundos, porque el plan gratuito "duerme" los servicios sin uso y hay que despertarlos.
+3. **Crea una cuenta gratuita en [Render](https://render.com)**, conecta GitHub, elige **New → Blueprint** y selecciona el repositorio.
+4. **Primero la API.** Pega en `DATABASE_URL` de `metrados-api` la cadena de Neon y espera a que se publique. Copia su dirección, con la forma `https://metrados-api-xxxx.onrender.com`.
+5. **Después la web.** En `metrados-web`, pega esa dirección en `VITE_API_URL` y despliega (**Manual Deploy**). La dirección queda grabada al construir el sitio, así que si la cambias hay que volver a desplegar. Si la primera construcción falla con «Falta VITE_API_URL», es por esto.
+6. **Por último, autoriza la web en la API.** Copia la dirección de `metrados-web` (`https://metrados-web-xxxx.onrender.com`) en `CORS_ORIGINS` de `metrados-api` y guarda. Sin este paso la web muestra «No se pudo conectar con el servidor».
+7. **Abre la web** y pulsa **"Probar con archivos de ejemplo"**. La primera vez tarda 30–60 segundos, porque el plan gratuito "duerme" la API cuando nadie la usa (la web estática carga al instante).
 
 Después, copia la URL de la web en la línea **Demo** de este README. No subas nunca la cadena de Neon al repositorio: solo va en el panel de Render.
 
@@ -198,7 +211,7 @@ Después, copia la URL de la web en la línea **Demo** de este README. No subas 
 
 - **Sin OCR:** solo lee PDF con texto seleccionable, no PDF escaneados (imágenes).
 - **Solo costo directo:** no calcula gastos generales, utilidad ni IGV.
-- **Render gratuito "se duerme":** la primera visita tras un rato sin uso tarda 30–60 segundos.
+- **Render gratuito "se duerme":** la primera consulta a la API tras un rato sin uso tarda 30–60 segundos.
 - **Tamaño de las hojas:** se leen hasta 5,000 filas y 50 columnas por hoja, y hasta 50 páginas por PDF; lo que sobra se avisa en las observaciones.
 - **Historial limitado:** las versiones de visitantes se podan a 50 como máximo, y los borradores de visitantes a 30.
 - **Registro manual con catálogo fijo:** solo se pueden registrar partidas de la lista de precios de ejemplo, con la regla veces × largo × ancho × alto (sin fórmulas libres).
