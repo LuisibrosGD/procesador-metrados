@@ -5,3 +5,5 @@ __pycache__/
 salida/
 .env
 .claude/
+frontend/node_modules
+frontend/dist

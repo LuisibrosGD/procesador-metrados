@@ -6,6 +6,7 @@ las procesa con el motor del paquete `procesador`, guarda cada versión en un hi
 
 Los errores de entrada responden con el cuerpo `{"detalle": "mensaje en español"}`.
 La documentación interactiva queda en `/docs`.
+Los orígenes web permitidos (CORS) salen de la variable `CORS_ORIGINS`, separados por comas.
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from typing import Annotated, Iterator
 from fastapi import Depends, FastAPI, File, Form, Query, Request, UploadFile
 from fastapi import Path as RutaPath
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -51,6 +53,7 @@ DESCRIPCION = (
 
 MAX_NOMBRE = 120
 MAX_ID = 2**31 - 1  # INTEGER de Postgres: un id mayor daría error en la base
+ORIGEN_LOCAL = "http://localhost:5173"  # servidor de desarrollo de la interfaz (Vite)
 IdVersion = Annotated[int, RutaPath(ge=1, le=MAX_ID)]
 IdConsulta = Annotated[int, Query(ge=1, le=MAX_ID)]
 registro = logging.getLogger("api")
@@ -73,6 +76,16 @@ def _leer_acotado(archivo: UploadFile, nombre: str) -> bytes:
     if len(contenido) > MAX_BYTES:
         raise _error(413, f"El archivo {nombre} supera 5 MB")
     return contenido
+
+
+def _origenes_cors() -> list[str]:
+    valor = os.environ.get("CORS_ORIGINS", ORIGEN_LOCAL)
+    return [o.strip() for o in valor.split(",") if o.strip()]
+
+
+def _respuesta_error_interno(exc: Exception) -> JSONResponse:
+    registro.error("Error no controlado", exc_info=exc)
+    return JSONResponse({"detalle": "Error interno al procesar la solicitud"}, status_code=500)
 
 
 def _sesion(request: Request) -> Iterator[Session]:
@@ -162,8 +175,7 @@ def crear_app(database_url: str | None = None) -> FastAPI:
 
     @app.exception_handler(Exception)
     async def _interno(_: Request, exc: Exception) -> JSONResponse:
-        registro.error("Error no controlado", exc_info=exc)
-        return JSONResponse({"detalle": "Error interno al procesar la solicitud"}, status_code=500)
+        return _respuesta_error_interno(exc)
 
     @app.exception_handler(RequestValidationError)
     async def _validacion(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -171,6 +183,19 @@ def crear_app(database_url: str | None = None) -> FastAPI:
             f"{'.'.join(str(x) for x in e['loc'][1:]) or e['loc'][0]}: {e['msg']}"
             for e in exc.errors())
         return JSONResponse({"detalle": f"Datos de entrada inválidos: {campos}"}, status_code=422)
+
+    # El manejador de `Exception` responde por fuera de CORS; atrapar aquí el error hace que
+    # el 500 lleve la cabecera y el navegador pueda mostrar el mensaje.
+    @app.middleware("http")
+    async def _errores_con_cors(request: Request, siguiente):
+        try:
+            return await siguiente(request)
+        except Exception as exc:
+            return _respuesta_error_interno(exc)
+
+    # Se agrega al final para quedar por fuera de los demás middlewares.
+    app.add_middleware(CORSMiddleware, allow_origins=_origenes_cors(), allow_methods=["*"],
+                       allow_headers=["*"], expose_headers=["Content-Disposition"])
 
     @app.get("/salud", summary="Estado del servicio",
              description="Indica que el servicio está vivo. Sirve también para despertar el servidor.")

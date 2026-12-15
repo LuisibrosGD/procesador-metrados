@@ -195,3 +195,52 @@ def test_errores_de_multipart_en_espanol(monkeypatch):
         r = c.get("/multipart")
     assert r.status_code == 400
     assert r.json()["detalle"] == "Archivo o formulario demasiado grande"
+
+
+ORIGEN = "https://demo.example"
+
+
+@pytest.fixture
+def cliente_cors(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", f"{ORIGEN}, https://otra-web.example")
+    with TestClient(crear_app("sqlite://")) as c:
+        yield c
+
+
+def test_cors_origen_permitido(cliente_cors):
+    for origen in (ORIGEN, "https://otra-web.example"):
+        r = cliente_cors.get("/salud", headers={"Origin": origen})
+        assert r.headers["access-control-allow-origin"] == origen
+
+
+def test_cors_origen_no_permitido(cliente_cors):
+    r = cliente_cors.get("/salud", headers={"Origin": "https://otro.example"})
+    assert r.status_code == 200
+    assert "access-control-allow-origin" not in r.headers
+
+
+def test_cors_expone_content_disposition(cliente_cors):
+    preflight = cliente_cors.options("/versiones/1/excel", headers={
+        "Origin": ORIGEN, "Access-Control-Request-Method": "GET"})
+    assert preflight.status_code == 200
+    r = cliente_cors.get("/versiones/1/excel", headers={"Origin": ORIGEN})
+    assert r.status_code == 200
+    assert "Content-Disposition" in r.headers["access-control-expose-headers"]
+
+
+def test_cors_por_defecto_localhost(monkeypatch):
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    with TestClient(crear_app("sqlite://")) as c:
+        r = c.get("/salud", headers={"Origin": "http://localhost:5173"})
+    assert r.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_cors_en_error_interno(cliente_cors, monkeypatch):
+    """Sin la cabecera, el navegador oculta el mensaje y parece un fallo de conexión."""
+    def _falla(*_):
+        raise RuntimeError("fallo")
+    monkeypatch.setattr("api.main.listar_versiones", _falla)
+    r = cliente_cors.get("/versiones", headers={"Origin": ORIGEN})
+    assert r.status_code == 500
+    assert r.json() == {"detalle": "Error interno al procesar la solicitud"}
+    assert r.headers["access-control-allow-origin"] == ORIGEN
