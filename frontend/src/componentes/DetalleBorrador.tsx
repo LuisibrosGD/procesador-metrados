@@ -1,3 +1,4 @@
+import Aviso from "./Aviso";
 import { useState } from "react";
 import * as api from "../api";
 import type { Borrador, PartidaCatalogo } from "../tipos";
@@ -51,15 +52,15 @@ export default function DetalleBorrador({ borrador: b, catalogo, onCambio, onBor
           ))}
       </header>
       {error && (
-        <div className="aviso aviso--error" role="alert">
-          <p>{error}</p>
-        </div>
+        <Aviso tipo="error">{error}</Aviso>
       )}
       {b.es_ejemplo && (
-        <p className="aviso aviso--info">
-          Este borrador es un ejemplo y no se puede modificar. Cree un borrador nuevo para registrar filas. Sí puede
-          procesarlo y descargarlo.
-        </p>
+        <Aviso tipo="info">
+          <p>
+            Este borrador es un ejemplo y no se puede modificar. Cree un borrador nuevo para registrar filas. Sí puede
+            procesarlo y descargarlo.
+          </p>
+        </Aviso>
       )}
 
       {b.filas.length === 0 ? (

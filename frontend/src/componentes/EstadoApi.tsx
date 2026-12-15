@@ -1,3 +1,4 @@
+import Aviso from "./Aviso";
 import { useEffect, useState, type ReactNode } from "react";
 import * as api from "../api";
 
@@ -23,24 +24,23 @@ export default function EstadoApi({ children }: { children: ReactNode }) {
 
   if (estado.tipo === "error") {
     return (
-      <div className="aviso aviso--error" role="alert">
+      <Aviso tipo="error">
         <p>{estado.mensaje}</p>
         <button type="button" className="boton boton--secundario" onClick={() => setIntento(intento + 1)}>
           Reintentar
         </button>
-      </div>
+      </Aviso>
     );
   }
 
   return (
-    <div className="aviso aviso--espera" role="status">
-      <span className="girando" aria-hidden="true" />
+    <Aviso tipo="espera">
       <div>
         <p>
           <strong>Conectando con el servidor…</strong>
         </p>
         <p>El servidor gratuito puede tardar hasta dos minutos en despertar.</p>
       </div>
-    </div>
+    </Aviso>
   );
 }

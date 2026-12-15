@@ -1,3 +1,4 @@
+import Aviso from "./Aviso";
 import { useState, type KeyboardEvent } from "react";
 import { medida, numero } from "../formato";
 import { medidasDe } from "../medidas";
@@ -45,9 +46,13 @@ export default function TablaFilas({ filas, soloLectura, onEditar, onBorrar }: P
     void intentar(() => onEditar(f.id, entrada(f.codigo, f.unidad, edicion!.textos)));
 
   function campo(nombre: keyof Textos, etiqueta: string, f: FilaRegistro) {
+    const esTexto = nombre === "elemento";
     return (
       <input
         aria-label={etiqueta}
+        // que se lea entero lo que se está cambiando; la tabla se desplaza mientras se edita
+        className={esTexto ? "edicion-texto" : "edicion-numero"}
+        size={esTexto ? Math.min(48, Math.max(16, (edicion!.textos.elemento?.length ?? 0) + 2)) : undefined}
         type={nombre === "elemento" ? "text" : "number"}
         min="0"
         step="any"
@@ -154,9 +159,7 @@ export default function TablaFilas({ filas, soloLectura, onEditar, onBorrar }: P
         </table>
       </div>
       {error && (
-        <div className="aviso aviso--error" role="alert">
-          <p>{error}</p>
-        </div>
+        <Aviso tipo="error">{error}</Aviso>
       )}
     </div>
   );

@@ -37,3 +37,10 @@ describe("anillo de foco", () => {
     for (const c of contornos) expect(c).toMatch(/var\(--foco(-lateral)?\)/);
   });
 });
+
+describe("edición en la tabla", () => {
+  it("los números caben enteros (1250.125 y las flechas del campo)", () => {
+    expect(css).toMatch(/\.tabla input\.edicion-numero\s*{[^}]*min-width:\s*12ch/);
+    expect(css).toMatch(/\.tabla input\.edicion-texto\s*{[^}]*width:\s*auto/);
+  });
+});

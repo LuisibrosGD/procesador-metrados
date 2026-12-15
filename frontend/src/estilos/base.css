@@ -413,7 +413,9 @@ h1, h2, h3, p { margin: 0; }
 /* once columnas y las acciones deben caber a 1280 px */
 .tabla--registro { font-size: 12px; }
 .tabla--registro th, .tabla--registro td { padding-inline: 4px; }
-.tabla--registro input { min-width: 48px; padding-inline: 3px; }
+.tabla--registro input { padding-inline: 3px; }
+.tabla input.edicion-numero { min-width: 12ch; }
+.tabla input.edicion-texto { width: auto; }
 .acciones--fila { flex-direction: column; align-items: stretch; gap: 3px; }
 
 .campo select[size] { padding: 4px; }

@@ -1,3 +1,4 @@
+import Aviso from "../componentes/Aviso";
 import { useCallback, useRef, useState } from "react";
 import * as api from "../api";
 import BotonDescarga from "../componentes/BotonDescarga";
@@ -18,9 +19,7 @@ export default function Historial() {
     <>
       <h1 className="titulo-pagina">Historial de versiones</h1>
       {error && (
-        <div className="aviso aviso--error" role="alert">
-          <p>{error}</p>
-        </div>
+        <Aviso tipo="error">{error}</Aviso>
       )}
       {!versiones && !error && <p role="status">Cargando el historial…</p>}
       {versiones && versiones.length === 0 && <p>Todavía no hay versiones guardadas.</p>}
@@ -99,9 +98,7 @@ function Contenido({ versiones }: { versiones: Version[] }) {
       {versiones.length > 1 && <Comparador versiones={versiones} />}
 
       {errorDetalle && (
-        <div className="aviso aviso--error" role="alert">
-          <p>{errorDetalle}</p>
-        </div>
+        <Aviso tipo="error">{errorDetalle}</Aviso>
       )}
       {detalle && (
         <div ref={mostrar} key={detalle.id}>
@@ -167,9 +164,7 @@ function Comparador({ versiones }: { versiones: Version[] }) {
         )}
       </div>
       {error && (
-        <div className="aviso aviso--error" role="alert">
-          <p>{error}</p>
-        </div>
+        <Aviso tipo="error">{error}</Aviso>
       )}
       {comparacion && <TablaComparacion comparacion={comparacion} />}
     </section>

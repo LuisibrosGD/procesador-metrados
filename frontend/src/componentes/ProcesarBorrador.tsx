@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
 import * as api from "../api";
+import { useProceso } from "../hooks/useProceso";
 import { useVersiones } from "../hooks/useVersiones";
-import type { Resultado } from "../tipos";
+import EstadoProceso from "./EstadoProceso";
 import SelectorVersion from "./SelectorVersion";
-import VistaResultado from "./VistaResultado";
 import ZonaArchivos from "./ZonaArchivos";
 
 export default function ProcesarBorrador({ borradorId }: { borradorId: number }) {
@@ -11,25 +11,14 @@ export default function ProcesarBorrador({ borradorId }: { borradorId: number })
   const [nombre, setNombre] = useState("");
   const [compararCon, setCompararCon] = useState<number>();
   const [archivos, setArchivos] = useState<File[]>([]);
-  const [procesando, setProcesando] = useState(false);
-  const [error, setError] = useState("");
-  const [resultado, setResultado] = useState<Resultado>();
+  const proceso = useProceso(recargar);
+  const { procesando, ejecutar, fallar } = proceso;
 
-  async function procesar(e: FormEvent) {
+  function procesar(e: FormEvent) {
     e.preventDefault();
     const limpio = nombre.trim();
-    if (!limpio) return setError("El nombre de la versión es obligatorio");
-    setProcesando(true);
-    setError("");
-    setResultado(undefined);
-    try {
-      setResultado(await api.procesarBorrador(borradorId, { nombre: limpio, compararCon, archivos }));
-      recargar();
-    } catch (causa) {
-      setError((causa as Error).message);
-    } finally {
-      setProcesando(false);
-    }
+    if (!limpio) return fallar("El nombre de la versión es obligatorio");
+    void ejecutar(() => api.procesarBorrador(borradorId, { nombre: limpio, compararCon, archivos }));
   }
 
   return (
@@ -64,18 +53,7 @@ export default function ProcesarBorrador({ borradorId }: { borradorId: number })
           </button>
         </div>
       </form>
-      {procesando && (
-        <div className="aviso aviso--espera" role="status">
-          <span className="girando" aria-hidden="true" />
-          <p>Procesando el metrado…</p>
-        </div>
-      )}
-      {error && (
-        <div className="aviso aviso--error" role="alert">
-          <p>{error}</p>
-        </div>
-      )}
-      {resultado && <VistaResultado key={resultado.id} resultado={resultado} />}
+      <EstadoProceso proceso={proceso} espera="Procesando el metrado…" />
     </>
   );
 }

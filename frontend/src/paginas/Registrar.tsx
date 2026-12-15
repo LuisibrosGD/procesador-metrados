@@ -1,3 +1,4 @@
+import Aviso from "../componentes/Aviso";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import DetalleBorrador from "../componentes/DetalleBorrador";
@@ -60,11 +61,11 @@ export default function Registrar() {
     <>
       <h1 className="titulo-pagina">Registrar metrado</h1>
       {errores.length > 0 && (
-        <div className="aviso aviso--error" role="alert">
+        <Aviso tipo="error">
           {errores.map((e) => (
             <p key={e}>{e}</p>
           ))}
-        </div>
+        </Aviso>
       )}
       {!borradores && !errorLista && <p role="status">Cargando los borradores…</p>}
       {borradores && (

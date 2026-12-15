@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
 import * as api from "../api";
 import { problemaPrecios } from "../archivos";
+import EstadoProceso from "../componentes/EstadoProceso";
 import SelectorVersion from "../componentes/SelectorVersion";
-import VistaResultado from "../componentes/VistaResultado";
 import ZonaArchivos from "../componentes/ZonaArchivos";
+import { useProceso } from "../hooks/useProceso";
 import { useVersiones } from "../hooks/useVersiones";
-import type { Resultado } from "../tipos";
 
 export default function Procesar() {
   const { versiones, error: errorVersiones, recargar } = useVersiones();
@@ -14,35 +14,20 @@ export default function Procesar() {
   const [precios, setPrecios] = useState<File>();
   const [nombre, setNombre] = useState("");
   const [compararCon, setCompararCon] = useState<number>();
-  const [procesando, setProcesando] = useState(false);
-  const [error, setError] = useState("");
-  const [resultado, setResultado] = useState<Resultado>();
+  const proceso = useProceso(recargar);
+  const { procesando, ejecutar, fallar } = proceso;
 
   const avisoPrecios = preciosPropios && precios ? problemaPrecios(precios) : "";
-
-  async function ejecutar(accion: () => Promise<Resultado>) {
-    setProcesando(true);
-    setError("");
-    setResultado(undefined);
-    try {
-      setResultado(await accion());
-      recargar();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setProcesando(false);
-    }
-  }
 
   function enviar(e: FormEvent) {
     e.preventDefault();
     const limpio = nombre.trim();
-    if (!limpio) return setError("El nombre de la versión es obligatorio");
-    if (!archivos.length) return setError("Suba al menos un archivo de metrados");
+    if (!limpio) return fallar("El nombre de la versión es obligatorio");
+    if (!archivos.length) return fallar("Suba al menos un archivo de metrados");
     if (preciosPropios && !precios) {
-      return setError("Suba su lista de precios (.xlsx) o elija usar la de ejemplo");
+      return fallar("Suba su lista de precios (.xlsx) o elija usar la de ejemplo");
     }
-    if (avisoPrecios) return setError(avisoPrecios);
+    if (avisoPrecios) return fallar(avisoPrecios);
     void ejecutar(() =>
       api.procesar({ archivos, nombre: limpio, precios: preciosPropios ? precios : undefined, compararCon }),
     );
@@ -131,18 +116,7 @@ export default function Procesar() {
         </div>
       </form>
 
-      {procesando && (
-        <div className="aviso aviso--espera" role="status">
-          <span className="girando" aria-hidden="true" />
-          <p>Procesando los archivos…</p>
-        </div>
-      )}
-      {error && (
-        <div className="aviso aviso--error" role="alert">
-          <p>{error}</p>
-        </div>
-      )}
-      {resultado && <VistaResultado key={resultado.id} resultado={resultado} />}
+      <EstadoProceso proceso={proceso} espera="Procesando los archivos…" />
     </>
   );
 }

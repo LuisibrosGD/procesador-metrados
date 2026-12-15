@@ -1,3 +1,4 @@
+import Aviso from "./Aviso";
 import { useState, type DragEvent } from "react";
 import { MAX_ARCHIVOS, problemaMetrado } from "../archivos";
 import { numero } from "../formato";
@@ -65,13 +66,13 @@ export default function ZonaArchivos({ archivos, onCambio }: Props) {
         />
       </label>
       {avisos.length > 0 && (
-        <div className="aviso aviso--error" role="alert">
+        <Aviso tipo="error">
           <ul className="lista-simple">
             {avisos.map((a) => (
               <li key={a}>{a}</li>
             ))}
           </ul>
-        </div>
+        </Aviso>
       )}
       {archivos.length > 0 && (
         <ul className="lista-archivos" aria-label="Archivos elegidos">

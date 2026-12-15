@@ -251,6 +251,18 @@ describe("Registrar: editar y borrar filas", () => {
     await waitFor(() => sinBoton("Guardar"));
   });
 
+  it("da a los campos en edición ancho para leer el valor completo", async () => {
+    const largo = "Zanja eje A-B tramo 1 junto a la cisterna";
+    borradores[5] = detalle(5, "Nombres largos", false, [{ ...zapata, elemento: largo, largo: 1250.125 }]);
+    vi.mocked(api.borradores).mockResolvedValue([resumen(5, "Nombres largos", 1, false)]);
+    await abrir("Nombres largos");
+    await userEvent.click(boton(`Editar ${largo}`));
+    const elemento = tablaFilas().getByLabelText<HTMLInputElement>("Elemento");
+    expect(elemento).toHaveClass("edicion-texto");
+    expect(elemento.size).toBeGreaterThanOrEqual(largo.length);
+    expect(tablaFilas().getByLabelText("Largo")).toHaveClass("edicion-numero");
+  });
+
   it("cancelar no guarda", async () => {
     const editar = vi.spyOn(api, "editarFila");
     await abrir();
