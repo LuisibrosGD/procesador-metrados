@@ -137,3 +137,50 @@ describe("esperarApi", () => {
     expect(fn).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("esperarApi: límite de tiempo y cancelación", () => {
+  // Una petición colgada: solo termina cuando la abortan.
+  const colgado = () => {
+    const fn = vi.fn<typeof fetch>(
+      (_url, opciones) =>
+        new Promise((_ok, mal) => {
+          opciones?.signal?.addEventListener("abort", () => mal(new DOMException("", "AbortError")));
+        }),
+    );
+    vi.stubGlobal("fetch", fn);
+    return fn;
+  };
+
+  it("se rinde a los 120 s aunque las peticiones queden colgadas", async () => {
+    vi.useFakeTimers();
+    const fn = colgado();
+    let fallo: unknown;
+    api.esperarApi().catch((e: unknown) => (fallo = e));
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(fallo).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fallo).toBeInstanceOf(api.ErrorApi);
+    expect(fn.mock.calls.length).toBeLessThanOrEqual(4);
+    vi.useRealTimers();
+  });
+
+  it("al cancelarla aborta la petición en curso y no reintenta", async () => {
+    const fn = colgado();
+    const control = new AbortController();
+    const promesa = api.esperarApi({ pausaMs: 0, signal: control.signal });
+    control.abort();
+    await expect(promesa).rejects.toHaveProperty("name", "AbortError");
+    expect(fn.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect(fn).toHaveBeenCalledOnce();
+  });
+
+  it("al cancelarla durante la pausa deja de reintentar", async () => {
+    const fn = simularFetch(new TypeError("sin conexión"));
+    const control = new AbortController();
+    const promesa = api.esperarApi({ pausaMs: 60_000, signal: control.signal });
+    await vi.waitFor(() => expect(fn).toHaveBeenCalledOnce());
+    control.abort();
+    await expect(promesa).rejects.toHaveProperty("name", "AbortError");
+    expect(fn).toHaveBeenCalledOnce();
+  });
+});

@@ -8,5 +8,6 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/__tests__/preparacion.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    css: true, // sin esto `base.css?raw` llega vacío a la prueba de contraste
   },
 });

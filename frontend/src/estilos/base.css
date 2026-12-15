@@ -24,6 +24,10 @@
 
   --grafico: #1f6f8b;
 
+  /* anillo de foco: al menos 3:1 sobre el fondo en que se dibuja */
+  --foco: #9a6200;
+  --foco-lateral: #e0a12a;
+
   --fuente: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --radio: 4px;
   --ancho-lateral: 232px;
@@ -40,7 +44,8 @@ body {
 
 h1, h2, h3, p { margin: 0; }
 
-:focus-visible { outline: 3px solid #e0a12a; outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+.lateral :focus-visible { outline-color: var(--foco-lateral); }
 
 /* ---------- marco ---------- */
 
@@ -141,7 +146,12 @@ h1, h2, h3, p { margin: 0; }
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.tarjeta__valor { font-size: 26px; font-weight: 700; line-height: 1.3; }
+.tarjeta__valor {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
 .panel { padding: 16px; }
 .panel__titulo { margin-bottom: 10px; font-size: 15px; }
 
@@ -278,7 +288,7 @@ h1, h2, h3, p { margin: 0; }
   border-color: var(--accion);
   background: #eef7f6;
 }
-.zona-archivos:focus-within { outline: 3px solid #e0a12a; outline-offset: 2px; }
+.zona-archivos:focus-within { outline: 3px solid var(--foco); outline-offset: 2px; }
 
 /* ---------- avisos ---------- */
 

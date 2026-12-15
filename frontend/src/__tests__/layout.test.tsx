@@ -52,4 +52,13 @@ describe("diseño general", () => {
     await userEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(await screen.findByRole("heading", { name: "Procesar metrados" })).toBeInTheDocument();
   });
+
+  it("cancela la espera al desmontarse", () => {
+    const esperar = vi.spyOn(api, "esperarApi").mockReturnValue(new Promise(() => {}));
+    const { unmount } = abrir("/procesar");
+    const signal = esperar.mock.calls[0][0]?.signal;
+    expect(signal?.aborted).toBe(false);
+    unmount();
+    expect(signal?.aborted).toBe(true);
+  });
 });

@@ -9,15 +9,14 @@ export default function EstadoApi({ children }: { children: ReactNode }) {
   const [intento, setIntento] = useState(0);
 
   useEffect(() => {
-    let vigente = true;
+    const control = new AbortController();
+    const { signal } = control;
     setEstado({ tipo: "conectando" });
-    api.esperarApi().then(
-      () => vigente && setEstado({ tipo: "lista" }),
-      (error: Error) => vigente && setEstado({ tipo: "error", mensaje: error.message }),
+    api.esperarApi({ signal }).then(
+      () => signal.aborted || setEstado({ tipo: "lista" }),
+      (error: Error) => signal.aborted || setEstado({ tipo: "error", mensaje: error.message }),
     );
-    return () => {
-      vigente = false;
-    };
+    return () => control.abort();
   }, [intento]);
 
   if (estado.tipo === "lista") return children;
@@ -40,7 +39,7 @@ export default function EstadoApi({ children }: { children: ReactNode }) {
         <p>
           <strong>Conectando con el servidor…</strong>
         </p>
-        <p>El servidor gratuito puede tardar hasta un minuto y medio en despertar.</p>
+        <p>El servidor gratuito puede tardar hasta dos minutos en despertar.</p>
       </div>
     </div>
   );

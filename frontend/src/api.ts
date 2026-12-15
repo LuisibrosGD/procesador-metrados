@@ -76,16 +76,49 @@ function formulario(datos: DatosProceso, archivos: File[] = []): RequestInit {
   return { method: "POST", body: cuerpo };
 }
 
-/** Reintenta `/salud` mientras el servidor gratuito despierta (unos 90 s por defecto). */
-export async function esperarApi({ intentos = 30, pausaMs = 3000 } = {}): Promise<void> {
+/** Pausa que se interrumpe si se cancela. */
+function pausar(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((listo, cancelado) => {
+    const terminar = () => {
+      clearTimeout(reloj);
+      cancelado(signal?.reason);
+    };
+    const reloj = setTimeout(() => {
+      signal?.removeEventListener("abort", terminar);
+      listo();
+    }, ms);
+    signal?.addEventListener("abort", terminar, { once: true });
+  });
+}
+
+/**
+ * Reintenta `/salud` mientras el servidor gratuito despierta. Se rinde tras `intentos` o al pasar
+ * `limiteMs`, lo que ocurra antes; `signal` cancela la espera.
+ */
+export async function esperarApi({
+  intentos = 30,
+  pausaMs = 3000,
+  limiteMs = 120_000,
+  signal,
+}: { intentos?: number; pausaMs?: number; limiteMs?: number; signal?: AbortSignal } = {}): Promise<void> {
+  const fin = Date.now() + limiteMs;
   for (let intento = 1; ; intento++) {
+    signal?.throwIfAborted();
+    const control = new AbortController();
+    const cortar = () => control.abort();
+    signal?.addEventListener("abort", cortar);
+    const reloj = setTimeout(cortar, Math.min(30_000, fin - Date.now()));
     try {
-      await pedir("/salud", { signal: AbortSignal.timeout(30_000) });
+      await pedir("/salud", { signal: control.signal });
       return;
     } catch (error) {
-      if (intento >= intentos) throw error;
-      await new Promise((listo) => setTimeout(listo, pausaMs));
+      signal?.throwIfAborted();
+      if (intento >= intentos || Date.now() + pausaMs >= fin) throw error;
+    } finally {
+      clearTimeout(reloj);
+      signal?.removeEventListener("abort", cortar);
     }
+    await pausar(pausaMs, signal);
   }
 }
 
