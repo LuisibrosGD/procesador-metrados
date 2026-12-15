@@ -1,9 +1,11 @@
 import Aviso from "../componentes/Aviso";
-import { useCallback, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import BotonDescarga from "../componentes/BotonDescarga";
+import Icono, { ICONOS } from "../componentes/Icono";
 import SelectorVersion from "../componentes/SelectorVersion";
 import TablaComparacion from "../componentes/TablaComparacion";
+import Ventana from "../componentes/Ventana";
 import VistaResultado from "../componentes/VistaResultado";
 import { fecha, soles } from "../formato";
 import { useVersiones } from "../hooks/useVersiones";
@@ -27,47 +29,9 @@ export default function Historial() {
 }
 
 function Contenido({ versiones, onBorrada }: { versiones: Version[]; onBorrada: () => void }) {
-  const [detalle, setDetalle] = useState<Resultado>();
-  const [errorDetalle, setErrorDetalle] = useState("");
-  const [confirmando, setConfirmando] = useState<number>();
-  const [borrando, setBorrando] = useState(false);
+  const [viendo, setViendo] = useState<Version>();
+  const [porBorrar, setPorBorrar] = useState<Version>();
   const [aviso, setAviso] = useState("");
-  const pedido = useRef(0); // descarta respuestas de clics anteriores
-
-  // Estable entre renders, para desplazarse solo cuando aparece una versión.
-  const mostrar = useCallback((nodo: HTMLDivElement | null) => nodo?.scrollIntoView?.({ block: "start" }), []);
-
-  async function ver(id: number) {
-    const turno = ++pedido.current;
-    setErrorDetalle("");
-    setDetalle(undefined);
-    try {
-      const resultado = await api.version(id);
-      if (turno === pedido.current) setDetalle(resultado);
-    } catch (e) {
-      if (turno === pedido.current) setErrorDetalle((e as Error).message);
-    }
-  }
-
-  async function borrar(v: Version) {
-    setBorrando(true);
-    setErrorDetalle("");
-    setAviso("");
-    try {
-      await api.borrarVersion(v.id);
-      if (detalle?.id === v.id) {
-        pedido.current++;
-        setDetalle(undefined);
-      }
-      setAviso(`Se borró «${v.nombre}»`);
-      onBorrada();
-    } catch (e) {
-      setErrorDetalle((e as Error).message);
-    } finally {
-      setConfirmando(undefined);
-      setBorrando(false);
-    }
-  }
 
   return (
     <>
@@ -98,57 +62,38 @@ function Contenido({ versiones, onBorrada }: { versiones: Version[]; onBorrada: 
                 <td className="num">{v.n_partidas}</td>
                 <td className="num">{soles(v.costo_total)}</td>
                 <td>
-                  {confirmando === v.id ? (
-                    <span className="acciones">
-                      <span>¿Borrar «{v.nombre}»?</span>
+                  <span className="acciones acciones--iconos">
+                    <button
+                      type="button"
+                      className="boton-icono"
+                      aria-label={`Ver ${v.nombre}`}
+                      title="Ver detalle"
+                      onClick={() => setViendo(v)}
+                    >
+                      <Icono d={ICONOS.ver} />
+                    </button>
+                    <BotonDescarga
+                      texto={<Icono d={ICONOS.descargar} />}
+                      etiqueta={`Excel de ${v.nombre}`}
+                      titulo="Descargar Excel"
+                      className="boton-icono"
+                      obtener={() => api.excelVersion(v.id)}
+                    />
+                    {!v.es_ejemplo && (
                       <button
                         type="button"
-                        className="boton boton--peligro boton--pequeno"
-                        disabled={borrando}
-                        onClick={() => void borrar(v)}
+                        className="boton-icono boton-icono--peligro"
+                        aria-label={`Borrar ${v.nombre}`}
+                        title="Borrar"
+                        onClick={() => {
+                          setAviso("");
+                          setPorBorrar(v);
+                        }}
                       >
-                        Sí, borrar
+                        <Icono d={ICONOS.borrar} />
                       </button>
-                      <button
-                        type="button"
-                        className="boton boton--secundario boton--pequeno"
-                        disabled={borrando}
-                        onClick={() => setConfirmando(undefined)}
-                      >
-                        Cancelar
-                      </button>
-                    </span>
-                  ) : (
-                    <span className="acciones">
-                      <button
-                        type="button"
-                        className="boton boton--secundario boton--pequeno"
-                        aria-label={`Ver ${v.nombre}`}
-                        onClick={() => void ver(v.id)}
-                      >
-                        Ver
-                      </button>
-                      <BotonDescarga
-                        texto="Excel"
-                        etiqueta={`Excel de ${v.nombre}`}
-                        className="boton boton--secundario boton--pequeno"
-                        obtener={() => api.excelVersion(v.id)}
-                      />
-                      {!v.es_ejemplo && (
-                        <button
-                          type="button"
-                          className="boton boton--peligro boton--pequeno"
-                          aria-label={`Borrar ${v.nombre}`}
-                          onClick={() => {
-                            setAviso("");
-                            setConfirmando(v.id);
-                          }}
-                        >
-                          Borrar
-                        </button>
-                      )}
-                    </span>
-                  )}
+                    )}
+                  </span>
                 </td>
               </tr>
             ))}
@@ -158,13 +103,96 @@ function Contenido({ versiones, onBorrada }: { versiones: Version[]; onBorrada: 
 
       {versiones.length > 1 && <Comparador key={versiones.map((v) => v.id).join(",")} versiones={versiones} />}
 
-      {errorDetalle && <Aviso tipo="error">{errorDetalle}</Aviso>}
-      {detalle && (
-        <div ref={mostrar} key={detalle.id}>
-          <VistaResultado resultado={detalle} />
-        </div>
+      {viendo && <VentanaDetalle version={viendo} onCerrar={() => setViendo(undefined)} />}
+      {porBorrar && (
+        <VentanaBorrar
+          version={porBorrar}
+          onCerrar={() => setPorBorrar(undefined)}
+          onBorrada={() => {
+            setPorBorrar(undefined);
+            setAviso(`Se borró «${porBorrar.nombre}»`);
+            onBorrada();
+          }}
+        />
       )}
     </>
+  );
+}
+
+/** Ventana grande con el resumen, presupuesto, observaciones y comparación de una versión. */
+function VentanaDetalle({ version, onCerrar }: { version: Version; onCerrar: () => void }) {
+  const [detalle, setDetalle] = useState<Resultado>();
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let vigente = true; // descarta la respuesta si la ventana se cerró antes
+    api.version(version.id).then(
+      (r) => vigente && setDetalle(r),
+      (e: Error) => vigente && setError(e.message),
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [version.id]);
+
+  return (
+    <Ventana titulo={`Detalle: ${version.nombre}`} tamano="grande" onCerrar={onCerrar}>
+      <div className="ventana__cuerpo">
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        {!detalle && !error && <p role="status">Cargando la versión…</p>}
+        {detalle && <VistaResultado resultado={detalle} />}
+      </div>
+    </Ventana>
+  );
+}
+
+/** Ventana chica que confirma el borrado de una versión. */
+function VentanaBorrar({
+  version,
+  onCerrar,
+  onBorrada,
+}: {
+  version: Version;
+  onCerrar: () => void;
+  onBorrada: () => void;
+}) {
+  const [borrando, setBorrando] = useState(false);
+  const [error, setError] = useState("");
+
+  async function borrar() {
+    setBorrando(true);
+    setError("");
+    try {
+      await api.borrarVersion(version.id);
+      onBorrada();
+    } catch (e) {
+      setError((e as Error).message);
+      setBorrando(false);
+    }
+  }
+
+  return (
+    <Ventana titulo="Borrar versión" tamano="chica" onCerrar={onCerrar}>
+      <p>
+        ¿Borrar <strong>«{version.nombre}»</strong>? Se borrarán su presupuesto y sus observaciones. Esta acción no se
+        puede deshacer.
+      </p>
+      {error && <Aviso tipo="error">{error}</Aviso>}
+      <div className="ventana__pie">
+        <button
+          type="button"
+          className="boton boton--secundario"
+          data-foco-inicial
+          disabled={borrando}
+          onClick={onCerrar}
+        >
+          Cancelar
+        </button>
+        <button type="button" className="boton boton--peligro" disabled={borrando} onClick={() => void borrar()}>
+          {borrando ? "Borrando…" : "Sí, borrar"}
+        </button>
+      </div>
+    </Ventana>
   );
 }
 

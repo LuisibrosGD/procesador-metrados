@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { PartidaCatalogo } from "../tipos";
+import Ventana from "./Ventana";
 
 const ORDEN = ["Estructuras", "Arquitectura", "Instalaciones"];
 const RECIENTES = "Usadas en este borrador";
@@ -115,7 +116,6 @@ function VentanaPartidas({ catalogo, recientes, onCerrar, onElegir }: PropsVenta
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState("Todas");
   const [activa, setActiva] = useState(0);
-  const ventana = useRef<HTMLDivElement>(null);
   const id = useId();
 
   const especialidades = useMemo(() => {
@@ -152,36 +152,6 @@ function VentanaPartidas({ catalogo, recientes, onCerrar, onElegir }: PropsVenta
     document.getElementById(idOpcion(activa))?.scrollIntoView?.({ block: "nearest" });
   });
 
-  // Mientras la ventana está abierta, la página de fondo no se desplaza.
-  useEffect(() => {
-    const antes = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = antes;
-    };
-  }, []);
-
-  function teclas(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      return onCerrar();
-    }
-    if (e.key === "Tab") {
-      // El foco queda atrapado dentro de la ventana.
-      const enfocables = ventana.current?.querySelectorAll<HTMLElement>("input, button");
-      if (!enfocables || enfocables.length === 0) return;
-      const primero = enfocables[0];
-      const ultimo = enfocables[enfocables.length - 1];
-      if (e.shiftKey && document.activeElement === primero) {
-        e.preventDefault();
-        ultimo.focus();
-      } else if (!e.shiftKey && document.activeElement === ultimo) {
-        e.preventDefault();
-        primero.focus();
-      }
-    }
-  }
-
   function teclasBuscador(e: KeyboardEvent<HTMLInputElement>) {
     if (plana.length === 0) return;
     const mover: Record<string, number> = {
@@ -201,97 +171,74 @@ function VentanaPartidas({ catalogo, recientes, onCerrar, onElegir }: PropsVenta
 
   let indice = -1;
   return (
-    <div className="velo" onMouseDown={(e) => e.target === e.currentTarget && onCerrar()}>
-      <div
-        ref={ventana}
-        className="ventana-partidas"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${id}-titulo`}
-        onKeyDown={teclas}
-      >
-        <div className="ventana-partidas__cabecera">
-          <h3 id={`${id}-titulo`} className="panel__titulo">
-            Elegir partida
-          </h3>
-          <button type="button" className="ventana-partidas__cerrar" aria-label="Cerrar" onClick={onCerrar}>
-            ✕
+    <Ventana titulo="Elegir partida" onCerrar={onCerrar}>
+      <input
+        type="text"
+        role="combobox"
+        aria-label="Buscar partida"
+        aria-expanded="true"
+        aria-controls={`${id}-lista`}
+        aria-activedescendant={plana.length > 0 ? idOpcion(activa) : undefined}
+        aria-autocomplete="list"
+        className="ventana-partidas__buscador"
+        placeholder="Escriba código o descripción, por ejemplo «concreto col»"
+        autoComplete="off"
+        autoFocus
+        value={busqueda}
+        onChange={(e) => setBusqueda(e.target.value)}
+        onKeyDown={teclasBuscador}
+      />
+      <div className="ventana-partidas__filtros" aria-label="Especialidad">
+        {["Todas", ...especialidades].map((e) => (
+          <button key={e} type="button" className="ficha" aria-pressed={filtro === e} onClick={() => setFiltro(e)}>
+            {e}
           </button>
-        </div>
-        <input
-          type="text"
-          role="combobox"
-          aria-label="Buscar partida"
-          aria-expanded="true"
-          aria-controls={`${id}-lista`}
-          aria-activedescendant={plana.length > 0 ? idOpcion(activa) : undefined}
-          aria-autocomplete="list"
-          className="ventana-partidas__buscador"
-          placeholder="Escriba código o descripción, por ejemplo «concreto col»"
-          autoComplete="off"
-          autoFocus
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          onKeyDown={teclasBuscador}
-        />
-        <div className="ventana-partidas__filtros" aria-label="Especialidad">
-          {["Todas", ...especialidades].map((e) => (
-            <button
-              key={e}
-              type="button"
-              className="ficha"
-              aria-pressed={filtro === e}
-              onClick={() => setFiltro(e)}
-            >
-              {e}
-            </button>
-          ))}
-        </div>
-        <div id={`${id}-lista`} role="listbox" aria-label="Partidas" className="ventana-partidas__lista">
-          {plana.length === 0 && (
-            <p className="tenue ventana-partidas__vacio">
-              {busqueda.trim()
-                ? `No hay partidas que coincidan con «${busqueda.trim()}»`
-                : "No hay partidas en esta especialidad"}
-            </p>
-          )}
-          {grupos.map((g) => (
-            <div key={g.nombre} role="group" aria-label={g.nombre}>
-              <div className="ventana-partidas__grupo" aria-hidden="true">
-                {g.nombre}
-              </div>
-              {g.partidas.map((p) => {
-                indice += 1;
-                const i = indice;
-                return (
-                    <div
-                      key={`${g.nombre}-${p.codigo}`}
-                      id={idOpcion(i)}
-                      role="option"
-                      aria-selected={i === activa}
-                      data-codigo={p.codigo}
-                      className="opcion-partida"
-                      onMouseMove={() => i !== activa && setActiva(i)}
-                      onClick={() => onElegir(p.codigo)}
-                    >
-                      <span className="opcion-partida__codigo">{resaltar(p.codigo, palabras)}</span>
-                      <span className="opcion-partida__descripcion">{resaltar(p.descripcion, palabras)}</span>
-                      <span className="opcion-partida__unidad">{p.unidad}</span>
-                    </div>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-        <div className="ventana-partidas__pie tenue">
-          <span>
-            <kbd>↑</kbd> <kbd>↓</kbd> moverse · <kbd>Enter</kbd> elegir · <kbd>Esc</kbd> cerrar
-          </span>
-          <span>
-            {visibles.length} de {catalogo.length} partidas
-          </span>
-        </div>
+        ))}
       </div>
-    </div>
+      <div id={`${id}-lista`} role="listbox" aria-label="Partidas" className="ventana-partidas__lista">
+        {plana.length === 0 && (
+          <p className="tenue ventana-partidas__vacio">
+            {busqueda.trim()
+              ? `No hay partidas que coincidan con «${busqueda.trim()}»`
+              : "No hay partidas en esta especialidad"}
+          </p>
+        )}
+        {grupos.map((g) => (
+          <div key={g.nombre} role="group" aria-label={g.nombre}>
+            <div className="ventana-partidas__grupo" aria-hidden="true">
+              {g.nombre}
+            </div>
+            {g.partidas.map((p) => {
+              indice += 1;
+              const i = indice;
+              return (
+                <div
+                  key={`${g.nombre}-${p.codigo}`}
+                  id={idOpcion(i)}
+                  role="option"
+                  aria-selected={i === activa}
+                  data-codigo={p.codigo}
+                  className="opcion-partida"
+                  onMouseMove={() => i !== activa && setActiva(i)}
+                  onClick={() => onElegir(p.codigo)}
+                >
+                  <span className="opcion-partida__codigo">{resaltar(p.codigo, palabras)}</span>
+                  <span className="opcion-partida__descripcion">{resaltar(p.descripcion, palabras)}</span>
+                  <span className="opcion-partida__unidad">{p.unidad}</span>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="ventana-partidas__pie tenue">
+        <span>
+          <kbd>↑</kbd> <kbd>↓</kbd> moverse · <kbd>Enter</kbd> elegir · <kbd>Esc</kbd> cerrar
+        </span>
+        <span>
+          {visibles.length} de {catalogo.length} partidas
+        </span>
+      </div>
+    </Ventana>
   );
 }
