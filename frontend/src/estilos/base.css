@@ -244,7 +244,7 @@ h1, h2, h3, p { margin: 0; }
 .insignia--advertencia { background: var(--advertencia-fondo); color: var(--advertencia); }
 .insignia--info { background: var(--info-fondo); color: var(--info); }
 
-.estado { font-weight: 600; white-space: nowrap; }
+.estado { display: inline-flex; gap: 6px; font-weight: 600; white-space: nowrap; }
 .estado--aumento { color: var(--aumento); }
 .estado--disminucion { color: var(--disminucion); }
 .estado--nueva { color: var(--info); }
@@ -324,3 +324,62 @@ h1, h2, h3, p { margin: 0; }
   .principal { padding: 16px; }
   .pie { padding: 10px 16px; }
 }
+
+/* ---------- formularios y resultados ---------- */
+
+.bloque, .resultado { display: flex; flex-direction: column; gap: 12px; }
+.tenue { color: var(--tinta-suave); font-weight: 400; }
+.texto-error { color: var(--error); font-weight: 600; }
+
+.panel--destacado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-left: 3px solid var(--accion);
+}
+.panel--destacado .panel__titulo { margin-bottom: 0; }
+
+.campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.campo input, .campo select { width: 100%; min-width: 0; }
+
+.opciones { display: flex; flex-wrap: wrap; gap: 16px; margin: 0; padding: 0; border: 0; }
+.opciones legend { padding: 0 0 4px; font-weight: 600; }
+.opcion { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+
+.solo-lectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.lista-simple { margin: 0; padding-left: 18px; }
+.lista-archivos { margin: 0; padding: 0; list-style: none; }
+.lista-archivos li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--linea);
+}
+
+.resultado__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.resultado__cabecera h2 { font-size: 18px; overflow-wrap: anywhere; }
+.resumen { overflow-wrap: anywhere; }
+.pestana-panel { padding-top: 12px; }
+.grafico-espera { height: 260px; }
+
+.acciones { display: inline-flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.descarga { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.insignia--junto { margin-left: 8px; }
