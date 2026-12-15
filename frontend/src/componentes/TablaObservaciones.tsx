@@ -20,6 +20,11 @@ export default function TablaObservaciones({ observaciones }: { observaciones: O
           </label>
         ))}
       </fieldset>
+      {visibles.length < observaciones.length && (
+        <p className="tenue">
+          Mostrando {visibles.length} de {observaciones.length} · {observaciones.length - visibles.length} ocultas
+        </p>
+      )}
       <div className="tabla-marco">
         <table className="tabla">
           <thead>

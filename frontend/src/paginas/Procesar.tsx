@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import * as api from "../api";
+import { problemaPrecios } from "../archivos";
 import SelectorVersion from "../componentes/SelectorVersion";
 import VistaResultado from "../componentes/VistaResultado";
 import ZonaArchivos from "../componentes/ZonaArchivos";
@@ -16,6 +17,8 @@ export default function Procesar() {
   const [procesando, setProcesando] = useState(false);
   const [error, setError] = useState("");
   const [resultado, setResultado] = useState<Resultado>();
+
+  const avisoPrecios = preciosPropios && precios ? problemaPrecios(precios) : "";
 
   async function ejecutar(accion: () => Promise<Resultado>) {
     setProcesando(true);
@@ -39,6 +42,7 @@ export default function Procesar() {
     if (preciosPropios && !precios) {
       return setError("Suba su lista de precios (.xlsx) o elija usar la de ejemplo");
     }
+    if (avisoPrecios) return setError(avisoPrecios);
     void ejecutar(() =>
       api.procesar({ archivos, nombre: limpio, precios: preciosPropios ? precios : undefined, compararCon }),
     );
@@ -84,8 +88,18 @@ export default function Procesar() {
         {preciosPropios && (
           <label className="campo">
             Archivo de precios (.xlsx)
-            <input type="file" accept=".xlsx" onChange={(e) => setPrecios(e.target.files?.[0])} />
+            <input
+              type="file"
+              accept=".xlsx"
+              aria-invalid={Boolean(avisoPrecios)}
+              onChange={(e) => setPrecios(e.target.files?.[0])}
+            />
           </label>
+        )}
+        {avisoPrecios && (
+          <p className="texto-error" role="alert">
+            {avisoPrecios}
+          </p>
         )}
 
         <div className="campos">

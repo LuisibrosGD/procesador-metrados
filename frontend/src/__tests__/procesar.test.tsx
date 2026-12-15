@@ -106,6 +106,30 @@ describe("Procesar", () => {
     expect(screen.queryByRole("list", { name: "Archivos elegidos" })).not.toBeInTheDocument();
   });
 
+  it("borra los avisos al quitar un archivo", async () => {
+    render(<Procesar />);
+    await userEvent.upload(zona(), Array.from({ length: 11 }, (_, i) => archivo(`m${i}.xlsx`)));
+    await userEvent.click(screen.getByRole("button", { name: "Quitar m0.xlsx" }));
+    expect(screen.queryByText("Se permiten como máximo 10 archivos")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["precios.xls", 3, "La lista de precios precios.xls no es válida: solo .xlsx"],
+    ["precios.xlsx", 5 * 1024 * 1024 + 1, "El archivo precios.xlsx supera 5 MB"],
+  ])("no envía una lista de precios que la API rechazaría (%s, %i bytes)", async (nombre, bytes, aviso) => {
+    const usuario = userEvent.setup({ applyAccept: false });
+    const enviar = vi.spyOn(api, "procesar");
+    render(<Procesar />);
+    await usuario.upload(zona(), archivo("a.xlsx"));
+    await usuario.type(screen.getByLabelText("Nombre de la versión"), "Rev. C");
+    await usuario.click(screen.getByRole("radio", { name: "Subir mi Excel" }));
+    await usuario.upload(screen.getByLabelText("Archivo de precios (.xlsx)"), archivo(nombre, bytes));
+    expect(screen.getByRole("alert")).toHaveTextContent(aviso); // avisa al elegirlo
+    await usuario.click(screen.getByRole("button", { name: "Procesar" }));
+    expect(screen.getAllByRole("alert").at(-1)).toHaveTextContent(aviso);
+    expect(enviar).not.toHaveBeenCalled();
+  });
+
   it("no admite más de 10 archivos", async () => {
     render(<Procesar />);
     await userEvent.upload(zona(), Array.from({ length: 11 }, (_, i) => archivo(`m${i}.xlsx`)));

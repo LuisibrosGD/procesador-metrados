@@ -1,9 +1,6 @@
 import { useState, type DragEvent } from "react";
+import { MAX_ARCHIVOS, problemaMetrado } from "../archivos";
 import { numero } from "../formato";
-
-// Los mismos límites que la API (api/main.py).
-const MAX_ARCHIVOS = 10;
-const MAX_BYTES = 5 * 1024 * 1024;
 
 interface Props {
   archivos: File[];
@@ -20,10 +17,9 @@ export default function ZonaArchivos({ archivos, onCambio }: Props) {
     const elegidos = [...archivos];
     let sobran = false;
     for (const f of nuevos) {
-      if (!/\.(xlsx|pdf)$/i.test(f.name)) {
-        problemas.push(`El archivo ${f.name} no es válido: solo se permiten .xlsx y .pdf`);
-      } else if (f.size > MAX_BYTES) {
-        problemas.push(`El archivo ${f.name} supera 5 MB`);
+      const problema = problemaMetrado(f);
+      if (problema) {
+        problemas.push(problema);
       } else if (elegidos.some((e) => e.name === f.name && e.size === f.size)) {
         continue;
       } else if (elegidos.length >= MAX_ARCHIVOS) {
@@ -88,7 +84,10 @@ export default function ZonaArchivos({ archivos, onCambio }: Props) {
                 type="button"
                 className="boton boton--secundario boton--pequeno"
                 aria-label={`Quitar ${f.name}`}
-                onClick={() => onCambio(archivos.filter((e) => e !== f))}
+                onClick={() => {
+                  setAvisos([]);
+                  onCambio(archivos.filter((e) => e !== f));
+                }}
               >
                 Quitar
               </button>

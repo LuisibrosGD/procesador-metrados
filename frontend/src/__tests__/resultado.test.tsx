@@ -60,6 +60,16 @@ describe("VistaResultado", () => {
     expect(screen.getByText("Unidad normalizada")).toBeInTheDocument();
   });
 
+  it("dice cuántas observaciones quedan ocultas por el filtro", async () => {
+    const info = { archivo: "a.xlsx", ubicacion: "Hoja 1", fila: 2, codigo: "01.01",
+      nivel: "info" as const, mensaje: "Unidad normalizada" };
+    render(<VistaResultado resultado={{ ...resultado, observaciones: [info, info] }} />);
+    await userEvent.click(screen.getByRole("tab", { name: "Observaciones (2)" }));
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Mostrando 0 de 2 · 2 ocultas");
+    await userEvent.click(screen.getByRole("checkbox", { name: "info (2)" }));
+    expect(screen.getByRole("tabpanel")).not.toHaveTextContent("Mostrando");
+  });
+
   it("no ofrece Comparación si no hay con qué comparar", () => {
     render(<VistaResultado resultado={resultado} />);
     expect(screen.queryByRole("tab", { name: "Comparación" })).not.toBeInTheDocument();
