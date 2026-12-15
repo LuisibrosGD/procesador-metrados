@@ -116,3 +116,34 @@ def test_texto_con_igual_no_es_formula():
     celdas = [c for fila in wb["Resumen"].iter_rows() for c in fila
               if isinstance(c.value, str) and c.value.startswith("=HYPERLINK")]
     assert celdas and all(c.data_type == "s" for c in celdas)
+
+
+def test_resumen_con_soles_porcentaje_y_listo_para_imprimir():
+    r = _resultado()
+    ws = _abrir(r)["Resumen"]
+    assert [ws.cell(row=8, column=c).value for c in (1, 2, 3)] == ["Especialidad", "Costo (S/)", "% del total"]
+    assert ws["B9"].number_format == '"S/ "#,##0.00'
+    porcentajes = [ws.cell(row=f, column=3).value for f in (9, 10)]
+    assert sum(porcentajes) == pytest.approx(1)
+    assert ws["A11"].value == "COSTO DIRECTO TOTAL" and ws["C11"].value == 1
+    assert [ws.cell(row=8, column=c).value for c in (5, 6, 7)] == ["Código", "Descripción", "Parcial (S/)"]
+    assert ws["E9"].value == "01.01" and ws["G9"].number_format == '"S/ "#,##0.00'
+    assert ws.sheet_view.showGridLines is False
+    assert ws.page_setup.orientation == "landscape"
+    assert ws.column_dimensions["F"].width >= 50
+
+
+def test_graficos_de_un_color_y_top10_de_mayor_a_menor():
+    ws = _abrir(_resultado())["Resumen"]
+    columnas, top = ws._charts
+    assert top.type == "bar" and top.x_axis.scaling.orientation == "maxMin"
+    for g in (columnas, top):
+        assert g.varyColors is False
+        assert g.y_axis.numFmt.formatCode == "#,##0"
+        assert "1F4E78" in str(g.series[0].graphicalProperties.solidFill.srgbClr)
+
+
+def test_sin_total_no_divide_entre_cero():
+    p = PartidaPresupuesto("Estructuras", "01.01", "x", "m3", 1, None, 0.0, 1)
+    ws = _abrir(_resultado(partidas=[p]))["Resumen"]
+    assert ws["C9"].value is None

@@ -7,15 +7,25 @@ from io import BytesIO
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.chart import BarChart, Reference
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.chart.axis import ChartLines
+from openpyxl.chart.label import DataLabelList
+from openpyxl.chart.shapes import GraphicalProperties
+from openpyxl.drawing.line import LineProperties
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
+from procesador.excel_compat import compatible_con_excel
 from procesador.modelos import PartidaPresupuesto, Resultado
 
 PROYECTO = "Edificio Multifamiliar Demo"
 FORMATO_NUM = "#,##0.00"
 FORMATO_PCT = '0.00"%"'
+FORMATO_SOLES = '"S/ "#,##0.00'
+FORMATO_FRACCION = "0.0%"
+FORMATO_EJE = "#,##0"
+LINEA_SUAVE = Border(bottom=Side(style="thin", color="D5DDE0"))
+LINEA_TOTAL = Border(top=Side(style="medium", color="1F4E78"))
 COLOR_ACENTO = "1F4E78"
 RELLENO_ENCABEZADO = PatternFill("solid", fgColor=COLOR_ACENTO)
 FUENTE_ENCABEZADO = Font(bold=True, color="FFFFFF")
@@ -65,69 +75,109 @@ def _tabla(ws: Worksheet, titulos: list[str], anchos: list[float]) -> None:
     _encabezado(ws, 1, titulos)
     _anchos(ws, anchos)
     ws.freeze_panes = "A2"
+    ws.print_title_rows = "1:1"
+    _imprimible(ws)
+
+
+def _imprimible(ws: Worksheet, una_pagina: bool = False) -> None:
+    """A4 horizontal, ajustado al ancho de la página (y al alto, si `una_pagina`)."""
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 1 if una_pagina else 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_options.horizontalCentered = True
 
 
 def _grafico_barras(ws: Worksheet, titulo: str, cats: Reference, datos: Reference,
-                    ancla: str, horizontal: bool = False) -> None:
+                    ancla: str, horizontal: bool = False, ancho: float = 18) -> None:
     g = BarChart()
     g.type = "bar" if horizontal else "col"
     g.title = titulo
+    g.title.overlay = False
     g.legend = None
+    g.varyColors = False
+    g.gapWidth = 60
     g.add_data(datos, titles_from_data=True)
     g.set_categories(cats)
-    g.y_axis.numFmt = FORMATO_NUM
+    serie = g.series[0]
+    serie.graphicalProperties.solidFill = COLOR_ACENTO
+    serie.graphicalProperties.line.solidFill = COLOR_ACENTO
+    # Solo el monto en cada barra; Excel pone nombre de serie y categoría si no se le dice.
+    g.dataLabels = DataLabelList(showVal=True, showSerName=False, showCatName=False,
+                                 showLegendKey=False, showPercent=False, showBubbleSize=False,
+                                 dLblPos="outEnd")
+    g.y_axis.numFmt = FORMATO_EJE
+    # Líneas guía grises y finas, para que no tapen los montos.
+    g.y_axis.majorGridlines = ChartLines(spPr=GraphicalProperties(ln=LineProperties(solidFill="D9D9D9")))
     g.x_axis.delete = False
     g.y_axis.delete = False
-    g.width, g.height = 18, 9
+    if horizontal:
+        # Las filas vienen de mayor a menor: así la primera queda arriba y los montos abajo.
+        g.x_axis.scaling.orientation = "maxMin"
+        g.y_axis.crosses = "max"
+    g.width, g.height = ancho, 9
     ws.add_chart(g, ancla)
 
 
 # ------------------------------------------------------------------- hojas
 
 def _hoja_resumen(ws: Worksheet, r: Resultado) -> None:
+    ws.sheet_view.showGridLines = False
     ws["A1"] = f"{PROYECTO} – Resumen de metrado y presupuesto"
     ws["A1"].font = Font(bold=True, size=14, color=COLOR_ACENTO)
+    ws.row_dimensions[1].height = 22
     cabecera = [("Proyecto", PROYECTO), ("Versión", r.nombre),
-                ("Fecha", f"{r.fecha:%Y-%m-%d %H:%M}"),
+                ("Fecha", f"{r.fecha:%d/%m/%Y %H:%M}"),
                 ("Archivos procesados", ", ".join(r.archivos) or "(ninguno)")]
     for i, (k, v) in enumerate(cabecera, start=2):
         ws.cell(row=i, column=1, value=k).font = Font(bold=True)
         ws.cell(row=i, column=2, value=v)
 
     fila0 = 8
-    _encabezado(ws, fila0, ["Especialidad", "Costo (S/)"])
+    seccion = Font(bold=True, size=12, color=COLOR_ACENTO)
+    ws.cell(row=fila0 - 1, column=1, value="Costo por especialidad").font = seccion
+    _encabezado(ws, fila0, ["Especialidad", "Costo (S/)", "% del total"])
     costos = r.costo_por_especialidad()
     for i, (esp, costo) in enumerate(costos.items(), start=fila0 + 1):
         ws.cell(row=i, column=1, value=esp)
-        ws.cell(row=i, column=2, value=costo)
-        _formato(ws, i, [2])
+        ws.cell(row=i, column=2, value=costo).number_format = FORMATO_SOLES
+        if r.costo_total:
+            ws.cell(row=i, column=3, value=costo / r.costo_total).number_format = FORMATO_FRACCION
+        for col in (1, 2, 3):
+            ws.cell(row=i, column=col).border = LINEA_SUAVE
     total = fila0 + len(costos) + 1
-    ws.cell(row=total, column=1, value=TEXTO_TOTAL).font = Font(bold=True)
-    ws.cell(row=total, column=2, value=r.costo_total).font = Font(bold=True)
-    _formato(ws, total, [2])
+    for col, valor, formato in ((1, TEXTO_TOTAL, None), (2, r.costo_total, FORMATO_SOLES),
+                                (3, 1 if r.costo_total else None, FORMATO_FRACCION)):
+        c = ws.cell(row=total, column=col, value=valor)
+        c.font, c.fill, c.border = Font(bold=True), RELLENO_SUBTOTAL, LINEA_TOTAL
+        if formato:
+            c.number_format = formato
 
     top = sorted(r.partidas, key=lambda p: p.parcial, reverse=True)[:10]
-    _encabezado(ws, fila0, ["Código", "Descripción", "Parcial (S/)"], col_ini=4)
+    ws.cell(row=fila0 - 1, column=5, value="Las 10 partidas de mayor costo").font = seccion
+    _encabezado(ws, fila0, ["Código", "Descripción", "Parcial (S/)"], col_ini=5)
     for i, p in enumerate(top, start=fila0 + 1):
-        ws.cell(row=i, column=4, value=p.codigo)
-        ws.cell(row=i, column=5, value=p.descripcion)
-        ws.cell(row=i, column=6, value=p.parcial)
-        _formato(ws, i, [6])
-    _anchos(ws, [26, 22, 3, 12, 38, 16])
-    ws.column_dimensions["B"].width = 22
+        ws.cell(row=i, column=5, value=p.codigo).alignment = Alignment(horizontal="center")
+        ws.cell(row=i, column=6, value=p.descripcion)
+        ws.cell(row=i, column=7, value=p.parcial).number_format = FORMATO_SOLES
+        for col in (5, 6, 7):
+            ws.cell(row=i, column=col).border = LINEA_SUAVE
+    _anchos(ws, [24, 18, 12, 3, 10, 58, 16])
+    _imprimible(ws, una_pagina=True)
 
     if costos:
         _grafico_barras(
             ws, "Costo por especialidad (S/)",
             Reference(ws, min_col=1, min_row=fila0 + 1, max_row=fila0 + len(costos)),
             Reference(ws, min_col=2, min_row=fila0, max_row=fila0 + len(costos)),
-            "H2")
+            f"A{fila0 + 13}", ancho=12.5)
     if top:
         _grafico_barras(
-            ws, "Top 10 partidas por costo (S/)",
-            Reference(ws, min_col=4, min_row=fila0 + 1, max_row=fila0 + len(top)),
-            Reference(ws, min_col=6, min_row=fila0, max_row=fila0 + len(top)),
-            "H21", horizontal=True)
+            ws, "Las 10 partidas de mayor costo (S/)",
+            Reference(ws, min_col=5, min_row=fila0 + 1, max_row=fila0 + len(top)),
+            Reference(ws, min_col=7, min_row=fila0, max_row=fila0 + len(top)),
+            f"F{fila0 + 13}", horizontal=True, ancho=16)
 
 
 def _hoja_presupuesto(ws: Worksheet, r: Resultado) -> None:
@@ -237,7 +287,7 @@ def escribir_excel(resultado: Resultado) -> bytes:
     _textos_literales(wb)
     buf = BytesIO()
     wb.save(buf)
-    return buf.getvalue()
+    return compatible_con_excel(buf.getvalue())
 
 
 def _textos_literales(wb: Workbook) -> None:

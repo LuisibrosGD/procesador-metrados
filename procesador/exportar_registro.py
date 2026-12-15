@@ -6,6 +6,7 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
+from procesador.excel_compat import compatible_con_excel
 from procesador.limpieza import orden_codigo
 from procesador.registro import FilaRegistro, PartidaCatalogo, calcular_parcial
 
@@ -44,7 +45,7 @@ def exportar_borrador(
     _textos_literales(wb)
     buf = BytesIO()
     wb.save(buf)
-    return buf.getvalue()
+    return compatible_con_excel(buf.getvalue())
 
 
 def _hoja(wb, nombre, especialidad, partidas, por_codigo) -> None:
