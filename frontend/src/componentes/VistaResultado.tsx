@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import * as api from "../api";
 import { fecha, soles } from "../formato";
 import type { Resultado } from "../tipos";
+import { barrasEspecialidad } from "./barrasEspecialidad";
 import BotonDescarga from "./BotonDescarga";
 import Pestanas, { type Pestana } from "./Pestanas";
 import TablaComparacion from "./TablaComparacion";
@@ -20,6 +21,7 @@ function Tarjeta({ etiqueta, children }: { etiqueta: string; children: ReactNode
 }
 
 export default function VistaResultado({ resultado: r }: { resultado: Resultado }) {
+  const barras = barrasEspecialidad(r);
   const cuenta = (nivel: string) => r.observaciones.filter((o) => o.nivel === nivel).length;
   const pestanas: Pestana[] = [
     { id: "presupuesto", titulo: "Presupuesto", contenido: <TablaPresupuesto resultado={r} /> },
@@ -55,11 +57,15 @@ export default function VistaResultado({ resultado: r }: { resultado: Resultado 
       </div>
       <div className="panel">
         <h3 className="panel__titulo">Costo por especialidad (S/)</h3>
-        {r.costo_por_especialidad.length === 0 ? (
+        {barras.length === 0 ? (
           <p className="tenue">No hay partidas para graficar.</p>
         ) : (
           <Suspense fallback={<div className="grafico-espera" />}>
-            <GraficoEspecialidad datos={r.costo_por_especialidad} />
+            <GraficoEspecialidad
+              datos={barras}
+              nombreAnterior={r.comparacion?.nombre_anterior}
+              nombreActual={r.nombre}
+            />
           </Suspense>
         )}
       </div>

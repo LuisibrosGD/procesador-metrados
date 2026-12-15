@@ -29,6 +29,19 @@ describe("VistaResultado", () => {
     expect(grafico.textContent).toContain("S/\u00a01,200.00");
   });
 
+  it("al comparar, dibuja dos barras por especialidad: la versión anterior y esta", async () => {
+    const extra = {
+      ...comparacion.items[1], especialidad: "Instalaciones", codigo: "10.01", estado: "eliminada" as const,
+      parcial_anterior: 50, parcial_nuevo: 0, diferencia_soles: -50,
+    };
+    render(<VistaResultado resultado={{ ...resultado, comparacion: { ...comparacion, items: [...comparacion.items, extra] } }} />);
+    const grafico = await screen.findByRole("img", { name: /Costo por especialidad/ }, { timeout: 4000 });
+    expect(grafico).toHaveAccessibleName(
+      "Costo por especialidad, Entrega 1 – planos rev. A frente a Entrega de prueba: " +
+        "Estructuras S/ 800.00 → S/ 1,200.00, Arquitectura S/ 200.00 → S/ 300.00, Instalaciones S/ 50.00 → S/ 0.00",
+    );
+  });
+
   it("muestra el presupuesto con su total", () => {
     render(<VistaResultado resultado={resultado} />);
     expect(screen.getByRole("tab", { name: "Presupuesto" })).toHaveAttribute("aria-selected", "true");
