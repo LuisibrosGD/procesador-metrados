@@ -132,7 +132,8 @@ py -3.13 -m venv .venv
 .venv/Scripts/python -m uvicorn api.main:app --port 8000
 
 # 4. En otra terminal, levantar la web  → http://localhost:5173
-cd frontend && npm install && npm run dev
+npm --prefix frontend install
+npm --prefix frontend run dev
 
 # 5. Sin web: procesar una carpeta desde la terminal
 .venv/Scripts/python cli.py datos_ejemplo/rev_A --nombre "Rev A"
@@ -151,7 +152,8 @@ Hay 324 pruebas automáticas: 211 del motor y la API, y 113 de la interfaz.
 ```
 
 ```bash
-cd frontend && npm run test && npm run build
+npm --prefix frontend run test
+npm --prefix frontend run build
 ```
 
 ### Comando de terminal
@@ -199,10 +201,10 @@ El proyecto incluye `render.yaml`, que le dice a Render cómo crear los dos serv
 
 1. **Sube el repositorio a GitHub.** Puede ser privado: Render puede leer repositorios privados una vez que conectes tu cuenta de GitHub.
 2. **Crea una cuenta gratuita en [Neon](https://neon.tech)** y un proyecto. Copia la cadena de conexión (empieza con `postgresql://…`).
-3. **Crea una cuenta gratuita en [Render](https://render.com)**, conecta GitHub, elige **New → Blueprint** y selecciona el repositorio.
+3. **Crea una cuenta gratuita en [Render](https://render.com)**, conecta GitHub, elige **New → Blueprint** y selecciona el repositorio. Render pide las tres variables al crear el Blueprint: llena solo `DATABASE_URL` y deja `VITE_API_URL` y `CORS_ORIGINS` vacías por ahora, porque todavía no conoces las direcciones.
 4. **Primero la API.** Pega en `DATABASE_URL` de `metrados-api` la cadena de Neon y espera a que se publique. Copia su dirección, con la forma `https://metrados-api-xxxx.onrender.com`.
 5. **Después la web.** En `metrados-web`, pega esa dirección en `VITE_API_URL` y despliega (**Manual Deploy**). La dirección queda grabada al construir el sitio, así que si la cambias hay que volver a desplegar. Si la primera construcción falla con «Falta VITE_API_URL», es por esto.
-6. **Por último, autoriza la web en la API.** Copia la dirección de `metrados-web` (`https://metrados-web-xxxx.onrender.com`) en `CORS_ORIGINS` de `metrados-api` y guarda. Sin este paso la web muestra «No se pudo conectar con el servidor».
+6. **Por último, autoriza la web en la API.** Copia la dirección de `metrados-web` (`https://metrados-web-xxxx.onrender.com`) en `CORS_ORIGINS` de `metrados-api`, guarda y vuelve a desplegar la API (**Manual Deploy**) para que tome el cambio. Sin este paso la web muestra «No se pudo conectar con el servidor».
 7. **Abre la web** y pulsa **"Probar con archivos de ejemplo"**. La primera vez tarda 30–60 segundos, porque el plan gratuito "duerme" la API cuando nadie la usa (la web estática carga al instante).
 
 Después, copia la URL de la web en la línea **Demo** de este README. No subas nunca la cadena de Neon al repositorio: solo va en el panel de Render.
