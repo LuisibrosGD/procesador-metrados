@@ -141,6 +141,8 @@ npm --prefix frontend run dev
 
 (En Mac o Linux, cambia `.venv/Scripts/python` por `.venv/bin/python`.)
 
+**Atajo en Windows:** después de instalar (paso 1), haz doble clic en `iniciar.bat`. Abre la API y la web en dos ventanas y luego el navegador en `http://localhost:5173`. Para apagar la app, cierra esas dos ventanas.
+
 Sin configurar nada, la API guarda el historial en un archivo local `historial.db` (SQLite) y la web busca la API en `http://localhost:8000`. Para usar otra dirección, copia `frontend/.env.example` como `frontend/.env` y cambia `VITE_API_URL`.
 
 ### Tests
